@@ -311,7 +311,7 @@ struct _WalkLedgerEntry
     carter::Float64
     max_abs::Float64       # largest mode |energy flux|
     tail::Float64          # the walk's extrapolated l tail (inclined and generic branch walks)
-    count::Int32           # modes
+    count::Int32           # modes (each also stands for its partner, 2 in total_modes)
     last_l::Int32          # highest l walked
     failed::Int32          # modes flagged FailedMode / NearStaticOverflow
     near_static::Int32
@@ -361,7 +361,7 @@ function _ledger_entry(prior, modes, state, tail::Float64)
 end
 
 # Sums of a walk's earlier modes (its ledger entry; zeros without one): energy, angular momentum, Carter, 2 x modes.
-_prior_sums(prior) = prior === nothing ? (0.0, 0.0, 0.0, 0) : (prior.energy, prior.angular, prior.carter, Int(prior.count))
+_prior_sums(prior) = prior === nothing ? (0.0, 0.0, 0.0, 0) : (prior.energy, prior.angular, prior.carter, 2 * Int(prior.count))
 
 # The ledger entry of walk `key` from an earlier pass with lmax `lmax_prior`, or nothing when the walk must be solved
 # from its start (no entry, or its shape depended on the earlier lmax).
@@ -626,7 +626,8 @@ _result_nmax_hit(result) = get(result, :nmax_hit_inf, false) || get(result, :nma
 #     previous lmax of the walks that ran off it, and the walks that pass did not reach. The m, k and n stop rules are
 #     applied to the combined sums. The result agrees with a sum from the start within the stop tolerance (a walk
 #     stopped below the previous lmax is not walked again under the new pass's slightly different cutoffs).
-# modes_solved: the (mode, boundary) amplitudes computed over all passes (as total_modes).
+# modes_solved: the modes evaluated over all passes, counted as total_modes (a mode and its partner 2); larger than
+# total_modes when a raise walked shells again.
 function _with_auto_caps(run, caps)
     L, Kc, Nc = caps.lmax, caps.kmax, caps.nmax
     auto = caps.auto_l || caps.auto_k || caps.auto_n
@@ -812,7 +813,8 @@ function _circular_mode_summation_scoped(scope, a, p; x=1.0, tol = 1e-8, lmax = 
     total_horizon_angular = hor.angular + l_tail_hor[2]
     total_horizon_carter = hor.carter + l_tail_hor[3]
 
-    total_modes = 2 * sum(lmin:max(something(l_reached_inf, lmin - 1), something(l_reached_hor, lmin - 1)))
+    # Modes in the two sums, each with its partner (l, -m): 2l per l shell summed at each boundary.
+    total_modes = 2 * sum(lmin:something(l_reached_inf, lmin - 1)) + 2 * sum(lmin:something(l_reached_hor, lmin - 1))
 
     return (
         infinity_energy_flux = total_infinity_energy, infinity_angular_momentum_flux = total_infinity_angular,
@@ -1001,7 +1003,7 @@ function _eccentric_branch_shells!(s::Int, ctx, prefetch)
             shell_m_energy += 2 * mode["EnergyFlux"]
             shell_m_angular += 2 * mode["AngularMomentumFlux"]
             shell_m_carter += 2 * mode["CarterConstantFlux"]
-            total_modes += 1
+            total_modes += 2
         end
 
         shell_n_energy += shell_m_energy
@@ -1029,7 +1031,7 @@ function _eccentric_branch_shells!(s::Int, ctx, prefetch)
                 shell_m_energy += 2 * mode["EnergyFlux"]
                 shell_m_angular += 2 * mode["AngularMomentumFlux"]
                 shell_m_carter += 2 * mode["CarterConstantFlux"]
-                total_modes += 1
+                total_modes += 2
                 if abs(mode["EnergyFlux"]) > Max_flux
                     Max_flux = abs(mode["EnergyFlux"])
                     Max_m = m
@@ -1069,7 +1071,7 @@ function _eccentric_branch_shells!(s::Int, ctx, prefetch)
                 shell_m_energy += 2 * mode["EnergyFlux"]
                 shell_m_angular += 2 * mode["AngularMomentumFlux"]
                 shell_m_carter += 2 * mode["CarterConstantFlux"]
-                total_modes += 1
+                total_modes += 2
                 if abs(mode["EnergyFlux"]) > Max_flux_neg
                     Max_flux_neg = abs(mode["EnergyFlux"])
                     Max_m_neg = abs(m)
@@ -1338,7 +1340,7 @@ function _eccentric_mode_summation_scoped(scope, a, p, e, o::FluxOptions; x = 1.
                 m_energy += 2 * mode["EnergyFlux"]
                 m_angular += 2 * mode["AngularMomentumFlux"]
                 m_carter += 2 * mode["CarterConstantFlux"]
-                modes += 1
+                modes += 2
                 below_l = abs(mode["EnergyFlux"]) <= _mode_cutoff_threshold(tol * abs(m_energy), floor) ? below_l + 1 : 0
                 below_l >= minimum_consecutive && break
             end
@@ -1387,7 +1389,7 @@ function _eccentric_mode_summation_scoped(scope, a, p, e, o::FluxOptions; x = 1.
         i = s == -2 ? 1 : 2
         failed_modes[i] += p.failed
         near_static_zero[i] += p.near_static
-        reused_modes[i] += Int(p.count)
+        reused_modes[i] += 2 * Int(p.count)
     end
     branch_ctx = s -> (lmax = lmax, nmax = nmax, minimum_consecutive = minimum_consecutive, n_stop_run = n_stop_run,
         radial_over_azimuthal = radial_over_azimuthal, high_e = rules.high_e, e = e, tol = Float64(tol), model = model, p0 = p0,
@@ -1663,7 +1665,7 @@ function _inclined_branch_shells!(s::Int, ctx, prefetch)
             shell_m_energy += 2 * mode["EnergyFlux"]
             shell_m_angular += 2 * mode["AngularMomentumFlux"]
             shell_m_carter += 2 * mode["CarterConstantFlux"]
-            total_modes += 1
+            total_modes += 2
             track_max && abs(mode["EnergyFlux"]) > Max_flux && (Max_flux = abs(mode["EnergyFlux"]))
         end
         lmax_hit = lmax_hit || _tail_hit(walk.tail, tol, total_energy + shell_k_energy + shell_m_energy)
@@ -1912,7 +1914,7 @@ function _inclined_mode_summation_scoped(scope, a, p, x, o::FluxOptions; lmax = 
                     shell_m_infinity_energy += 2 * mode_inf["EnergyFlux"]
                     shell_m_infinity_angular += 2 * mode_inf["AngularMomentumFlux"]
                     shell_m_infinity_carter += 2 * mode_inf["CarterConstantFlux"]
-                    total_modes += 1
+                    total_modes += 2
                     l_reached_inf = max(l_reached_inf, l)
                     _push_trail!(l_trail, mode_inf["EnergyFlux"])
                     layer_threshold = _mode_cutoff_threshold(tol * abs(shell_m_infinity_energy), _adaptive_branch_mode_floor(shell_k_infinity_energy + shell_m_infinity_energy, tol, mode_abs_floor))
@@ -1946,7 +1948,7 @@ function _inclined_mode_summation_scoped(scope, a, p, x, o::FluxOptions; lmax = 
                     shell_m_horizon_energy += 2 * mode_hor["EnergyFlux"]
                     shell_m_horizon_angular += 2 * mode_hor["AngularMomentumFlux"]
                     shell_m_horizon_carter += 2 * mode_hor["CarterConstantFlux"]
-                    total_modes += 1
+                    total_modes += 2
                     l_reached_hor = max(l_reached_hor, l)
                     _push_trail!(l_trail, mode_hor["EnergyFlux"])
                     layer_threshold = _mode_cutoff_threshold(tol * abs(shell_m_horizon_energy), _adaptive_branch_mode_floor(shell_k_horizon_energy + shell_m_horizon_energy, tol, mode_abs_floor))
@@ -2245,7 +2247,7 @@ function _generic_branch_summation!(s::Int, ctx, prefetch)
             shell_n += 2 * mode["EnergyFlux"]
             shell_n_angular += 2 * mode["AngularMomentumFlux"]
             shell_n_carter += 2 * mode["CarterConstantFlux"]
-            total_modes += 1
+            total_modes += 2
             below_count_l = abs(mode["EnergyFlux"]) <= tol * abs(shell_n) ? below_count_l + 1 : 0
             floor_ref[] = _adaptive_branch_mode_floor(shell_n, tol, mode_abs_floor)
             if below_count_l >= minimum_consecutive
@@ -2302,7 +2304,7 @@ function _generic_branch_summation!(s::Int, ctx, prefetch)
             shell_n += 2 * mode["EnergyFlux"]
             shell_n_angular += 2 * mode["AngularMomentumFlux"]
             shell_n_carter += 2 * mode["CarterConstantFlux"]
-            total_modes += 1
+            total_modes += 2
         end
         shell_k += shell_m
         shell_k_angular += shell_m_angular
@@ -2335,7 +2337,7 @@ function _generic_branch_summation!(s::Int, ctx, prefetch)
                 shell_n += 2 * mode["EnergyFlux"]
                 shell_n_angular += 2 * mode["AngularMomentumFlux"]
                 shell_n_carter += 2 * mode["CarterConstantFlux"]
-                total_modes += 1
+                total_modes += 2
             end
             if abs(shell_m) > Max_flux
                 Max_flux = abs(shell_m)
@@ -2378,7 +2380,7 @@ function _generic_branch_summation!(s::Int, ctx, prefetch)
                 shell_n += 2 * mode["EnergyFlux"]
                 shell_n_angular += 2 * mode["AngularMomentumFlux"]
                 shell_n_carter += 2 * mode["CarterConstantFlux"]
-                total_modes += 1
+                total_modes += 2
             end
             shell_k += shell_m
             shell_k_angular += shell_m_angular
@@ -2467,7 +2469,7 @@ function _generic_branch_summation!(s::Int, ctx, prefetch)
             shell_n += 2 * mode["EnergyFlux"]
             shell_n_angular += 2 * mode["AngularMomentumFlux"]
             shell_n_carter += 2 * mode["CarterConstantFlux"]
-            total_modes += 1
+            total_modes += 2
         end
 
         shell_k += shell_m
@@ -2502,7 +2504,7 @@ function _generic_branch_summation!(s::Int, ctx, prefetch)
                 shell_n += 2 * mode["EnergyFlux"]
                 shell_n_angular += 2 * mode["AngularMomentumFlux"]
                 shell_n_carter += 2 * mode["CarterConstantFlux"]
-                total_modes += 1
+                total_modes += 2
             end
             if abs(shell_m) > Max_flux
                 Max_flux = abs(shell_m)
@@ -2546,7 +2548,7 @@ function _generic_branch_summation!(s::Int, ctx, prefetch)
                 shell_n += 2 * mode["EnergyFlux"]
                 shell_n_angular += 2 * mode["AngularMomentumFlux"]
                 shell_n_carter += 2 * mode["CarterConstantFlux"]
-                total_modes += 1
+                total_modes += 2
             end
             shell_k += shell_m
             shell_k_angular += shell_m_angular
@@ -2595,7 +2597,7 @@ function _generic_branch_summation!(s::Int, ctx, prefetch)
                 shell_n += 2 * mode["EnergyFlux"]
                 shell_n_angular += 2 * mode["AngularMomentumFlux"]
                 shell_n_carter += 2 * mode["CarterConstantFlux"]
-                total_modes += 1
+                total_modes += 2
             end
             shell_k += shell_m
             shell_k_angular += shell_m_angular
@@ -2628,7 +2630,7 @@ function _generic_branch_summation!(s::Int, ctx, prefetch)
                     shell_n += 2 * mode["EnergyFlux"]
                     shell_n_angular += 2 * mode["AngularMomentumFlux"]
                     shell_n_carter += 2 * mode["CarterConstantFlux"]
-                    total_modes += 1
+                    total_modes += 2
                 end
                 if abs(shell_m) > Max_flux
                     Max_flux = abs(shell_m)
@@ -2671,7 +2673,7 @@ function _generic_branch_summation!(s::Int, ctx, prefetch)
                     shell_n += 2 * mode["EnergyFlux"]
                     shell_n_angular += 2 * mode["AngularMomentumFlux"]
                     shell_n_carter += 2 * mode["CarterConstantFlux"]
-                    total_modes += 1
+                    total_modes += 2
                 end
                 shell_k += shell_m
                 shell_k_angular += shell_m_angular
@@ -2726,7 +2728,7 @@ function _generic_branch_summation!(s::Int, ctx, prefetch)
                 shell_n += 2 * mode["EnergyFlux"]
                 shell_n_angular += 2 * mode["AngularMomentumFlux"]
                 shell_n_carter += 2 * mode["CarterConstantFlux"]
-                total_modes += 1
+                total_modes += 2
             end
             shell_k += shell_m
             shell_k_angular += shell_m_angular
@@ -2759,7 +2761,7 @@ function _generic_branch_summation!(s::Int, ctx, prefetch)
                     shell_n += 2 * mode["EnergyFlux"]
                     shell_n_angular += 2 * mode["AngularMomentumFlux"]
                     shell_n_carter += 2 * mode["CarterConstantFlux"]
-                    total_modes += 1
+                    total_modes += 2
                 end
                 if abs(shell_m) > Max_flux
                     Max_flux = abs(shell_m)
@@ -2802,7 +2804,7 @@ function _generic_branch_summation!(s::Int, ctx, prefetch)
                     shell_n += 2 * mode["EnergyFlux"]
                     shell_n_angular += 2 * mode["AngularMomentumFlux"]
                     shell_n_carter += 2 * mode["CarterConstantFlux"]
-                    total_modes += 1
+                    total_modes += 2
                 end
                 shell_k += shell_m
                 shell_k_angular += shell_m_angular
@@ -3047,7 +3049,7 @@ function _generic_mode_summation_scoped(scope, a, p, e, x, o::FluxOptions; lmax 
             i = s == -2 ? 1 : 2
             failed_modes[i] += p.failed
             near_static_zero[i] += p.near_static
-            reused_modes[i] += Int(p.count)
+            reused_modes[i] += 2 * Int(p.count)
         end
         branch_ctx = s -> (e = e, x = x, tol = tol, lmax = lmax, kmax = kmax, nmax = nmax, minimum_consecutive = minimum_consecutive,
             mode_abs_floor = mode_abs_floor, beta = beta, deep = deep, neg_branch_scale = neg_branch_scale,

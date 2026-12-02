@@ -227,7 +227,7 @@ Horizon fluxes are the rates absorbed by the black hole, so the energy flux is n
 
 #### Total fluxes
 
-`Teukolsky_pointparticle_flux(a, p, e, x)` sums the mode fluxes until the shells fall below the relative threshold `tol` (default `1e-8`). `tol` is a stopping threshold, not a guaranteed error bound: the flux error is typically a few `tol` (1–5 `tol` for orbits very close to the separatrix or the ISSO and for very large `p`). Where the last shells fall off geometrically, the remaining tail is extrapolated and added (the `n` sum of eccentric and generic orbits with `e >= 0.7`, the ℓ sum of circular orbits); see the [API Reference](@ref). It chooses the summation from the orbit: circular for $e = 0$, $|x| = 1$; eccentric for $|x| = 1$; inclined for $e = 0$; generic otherwise. For parameters that are neither a stable bound orbit nor a marginally stable bound circular orbit, it warns and returns `nothing`. Generic orbits need two-dimensional convolution integrals and many more modes: in the examples below, timed after an earlier call had compiled the code, the circular orbit took about 0.35 seconds and the generic orbit, with about 0.76 million computed modes (`total_modes`), about 27 minutes; the four examples cost 0.9–2.1 ms per computed mode. The printed `convolution_integral` entry (`flux.reached.convolution_integral`) reports the quadrature used; "tail ISEM adaptive Levin enabled but not triggered" means that Levin quadrature was never selected.
+`Teukolsky_pointparticle_flux(a, p, e, x)` sums the mode fluxes until the shells fall below the relative threshold `tol` (default `1e-8`). `tol` is a stopping threshold, not a guaranteed error bound: the flux error is typically a few `tol` (1–5 `tol` for orbits very close to the separatrix or the ISSO and for very large `p`). Where the last shells fall off geometrically, the remaining tail is extrapolated and added (the `n` sum of eccentric and generic orbits with `e >= 0.7`, the ℓ sum of circular orbits); see the [API Reference](@ref). It chooses the summation from the orbit: circular for $e = 0$, $|x| = 1$; eccentric for $|x| = 1$; inclined for $e = 0$; generic otherwise. For parameters that are neither a stable bound orbit nor a marginally stable bound circular orbit, it warns and returns `nothing`. Generic orbits need two-dimensional convolution integrals and many more modes: in the examples below, timed after an earlier call had compiled the code, the circular orbit took about 0.35 seconds and the generic orbit, with about 1.5 million modes in its sums (`total_modes`, a mode and its symmetric partner counting 2), about 27 minutes; the four examples cost 0.5–1.1 ms per counted mode. The printed `convolution_integral` entry (`flux.reached.convolution_integral`) reports the quadrature used; "tail ISEM adaptive Levin enabled but not triggered" means that Levin quadrature was never selected.
 
 !!! details "Circular equatorial orbit"
     ```julia
@@ -241,7 +241,7 @@ Horizon fluxes are the rates absorbed by the black hole, so the energy flux is n
         horizon_energy_flux = -4.17736329066685e-6,
         horizon_angular_momentum_flux = -6.515407815580479e-5,
         horizon_carter_constant_flux = 0.0,
-        total_modes = 378,
+        total_modes = 532,
         l_reached = (infinity = 19, horizon = 12),
         convolution_integral = (strategy = "no convolution integral is needed",),
         caps = (lmax = 30 (auto), kmax = nothing, raises = 0),
@@ -264,7 +264,7 @@ Horizon fluxes are the rates absorbed by the black hole, so the energy flux is n
         horizon_energy_flux = -3.086574922402014e-6,
         horizon_angular_momentum_flux = -0.00010495330048594527,
         horizon_carter_constant_flux = 8.871154473199275e-5,
-        total_modes = 3709,
+        total_modes = 7418,
         l_reached = (infinity = 30, horizon = 28),
         k_reached = (infinity = 15, horizon = 13),
         lmax_hit = false,
@@ -290,7 +290,7 @@ Horizon fluxes are the rates absorbed by the black hole, so the energy flux is n
         horizon_energy_flux = -8.777498677052096e-6,
         horizon_angular_momentum_flux = -7.361786795275356e-5,
         horizon_carter_constant_flux = 0.0,
-        total_modes = 18836,
+        total_modes = 37672,
         n_reached = (infinity = 124, horizon = 59),
         lmax_hit = false, kmax_hit = false, nmax_hit = false,
         convolution_integral = (strategy = "ISEM adaptive trapezoidal for all computed n; tail ISEM adaptive Levin enabled but not triggered", tail_levin_nmin = 50, tail_levin_local_n = 16, tail_levin_max_depth = 8),
@@ -314,7 +314,7 @@ Horizon fluxes are the rates absorbed by the black hole, so the energy flux is n
         horizon_energy_flux = -9.20041236356196e-6,
         horizon_angular_momentum_flux = -0.00036272257031459405,
         horizon_carter_constant_flux = 0.000965381840762313,
-        total_modes = 757101,
+        total_modes = 1514202,
         n_reached = (infinity = 145, horizon = 84),
         lmax_hit = false, kmax_hit = false, nmax_hit = false,
         convolution_integral = (strategy = "ISEM adaptive trapezoidal for all computed n; tail ISEM adaptive Levin enabled but not triggered", tail_levin_nmin = 50, tail_levin_local_n = 16, tail_levin_max_depth = 8),
