@@ -131,6 +131,10 @@ GRID_BY_ID = Dict(g.id => g for g in GRID_POINTS)
 # Amplitude cells with measured errors above 2e-10 (strong damping, a >= 0.9): wider tolerances.
 GRID_AMPLITUDE_EXCEPTIONS = Dict((142, "IN") => 2e-8, (178, "UP") => 2e-8, (159, "UP") => 2e-8,
     (72, "IN") => 5e-9, (72, "UP") => 5e-9, (157, "UP") => 5e-9)
+TWO_WAVE_CELLS = (12, 22, 32, 52, 62, 82, 92, 108, 122, 138, 152, 168, 178)
+
+# Cell 32 is limited by the accuracy of its matched reflection amplitude.
+two_wave_tolerance(id) = id == 32 ? 1e-5 : 1e-7
 
 @testset "independent grid references (896-bit)" begin
     for ref in level_subset(GRID_REFERENCES, 7)
@@ -146,7 +150,9 @@ GRID_AMPLITUDE_EXCEPTIONS = Dict((142, "IN") => 2e-8, (178, "UP") => 2e-8, (159,
             for (rr, refR, meas) in ((5.0, ref.R5, ref.meas_R5), (10.0, ref.R10, ref.meas_R10))
                 value = R(rr) / R.transmission_amplitude
                 err = relerr(value, refR)
-                if isnan(meas) && abs(imag(g.omega)) >= 1
+                if ref.branch == "IN" && ref.id in TWO_WAVE_CELLS
+                    @test err <= two_wave_tolerance(ref.id)
+                elseif isnan(meas) && abs(imag(g.omega)) >= 1
                     # Not measured, and in the strong-damping crossover regime: no class to assert.
                     @test_skip err <= 1e-6
                 elseif isnan(meas) || meas <= 1e-8
@@ -179,7 +185,12 @@ end
                 r_plus = kerr_rplus(c.a)
                 point.r > r_plus || continue
                 err = relerr(R(point.r) / R.transmission_amplitude, point.R)
-                if isnan(point.meas)
+                if c.branch == "IN" && c.id in TWO_WAVE_CELLS && point.r >= 4
+                    @test err <= two_wave_tolerance(c.id)
+                elseif c.branch == "IN" && c.id in (12, 22, 52, 92) && point.r == 3
+                    # The horizon series already resolves these inner points.
+                    @test err <= 1e-8
+                elseif isnan(point.meas)
                     @test_skip err <= 1e-6   # not measured (strong-damping crossover regime)
                 elseif point.meas <= 1e-8
                     @test err <= 1e-6
@@ -189,6 +200,51 @@ end
                     @test_broken err <= 1e-6   # strong-damping radial crossover
                 end
             end
+        end
+    end
+end
+
+# The derivatives were obtained by horizon Frobenius and real-radius Taylor
+# continuation. The 256- and 384-bit evaluations round to the same values.
+@testset "Two-wave evaluation of strongly damped IN modes" begin
+    complex_frequency = D.ComplexFrequency
+    derivatives = (
+        (12, (165345.96161347796 + 734581.6715394882im, 1.021526187334748e26 - 3.7885957089079135e24im)),
+        (52, (297.7886772276532 - 693.4837756564677im, -1.1769585693530836e22 - 7.780225467100065e21im)),
+    )
+    for (id, derivative_references) in derivatives
+        c = only(c for c in CLOUD_CELLS if c.id == id && c.branch == "IN")
+        route = D.radial_route(c.s, c.l, c.m, c.a, c.omega, :IN)
+        x_solution = GSN_radial(c.s, c.l, c.m, c.a, c.omega, IN; method="ISEM")
+        r_solution = Teukolsky_radial(c.s, c.l, c.m, c.a, c.omega, IN; method="ISEM")
+        legacy = complex_frequency._with(route; state_evaluator=route.state_evaluator.inner)
+        legacy_x = D.gsn_radial_function(legacy)
+        legacy_r = D.teukolsky_radial_function(legacy)
+        @test teukolsky_ratios(r_solution) == teukolsky_ratios(legacy_r)
+        radii = [10.0, 3.0, 4.0]
+        rstars = rstar_from_r.(c.a, radii)
+        batch_x, batch_dx, _ = x_solution.GSN_solution(rstars)
+        @test x_solution.GSN_solution(rstars[2]) == legacy_x.GSN_solution(rstars[2])
+        @test r_solution.Teukolsky_solution(3.0) == legacy_r.Teukolsky_solution(3.0)
+        for (r, derivative_reference) in zip((4.0, 10.0), derivative_references)
+            reference = only(point.R for point in c.R if point.r == r)
+            index = findfirst(==(r), radii)
+            rstar = rstars[index]
+            R, Rp, _, _ = r_solution.Teukolsky_solution(r)
+            @test relerr(R, reference) < 1e-9
+            @test relerr(Rp, derivative_reference) < 1e-9
+            # Check the GSN value and r* derivative with a wide conversion of
+            # the reference pair. The Float64 inverse can lose digits for s=-2.
+            expected_x, expected_dx = setprecision(BigFloat, 128) do
+                matrix = GSN.Solutions.Teukolsky_radial_function_from_Sasaki_Nakamura_function_conversion_matrix(
+                    c.s, c.m, BigFloat(c.a), Complex{BigFloat}(c.omega), Complex{BigFloat}(c.lambda), BigFloat(r))
+                matrix \ (route.teukolsky_transmission .* [reference, derivative_reference])
+            end
+            X, dX, _ = x_solution.GSN_solution(rstar)
+            @test relerr(X, expected_x) < 1e-8
+            @test relerr(dX, expected_dx) < 1e-8
+            @test relerr(batch_x[index], X) < 1e-10
+            @test relerr(batch_dx[index], dX) < 1e-10
         end
     end
 end

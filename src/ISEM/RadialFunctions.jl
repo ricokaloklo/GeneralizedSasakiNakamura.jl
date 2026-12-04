@@ -5,8 +5,10 @@ using ...GeneralizedSasakiNakamura: IN, UP, Mode, GSNRadialFunction, TeukolskyRa
 using ...Coordinates: r_from_rstar, rstar_from_r
 using ...ConversionFactors
 using ...Solutions: Teukolsky_radial_function_from_Sasaki_Nakamura_function_conversion_matrix
+using StaticArrays: SVector
 using ..AsymptoticAmplitudes: _try_unit_pair
-using ..ComplexPathAmplitudes: _infinity_in_coefficients, _infinity_out_coefficients, _infinity_solutions
+using ..ComplexPathAmplitudes:
+    _infinity_components, _infinity_in_coefficients, _infinity_out_coefficients, _infinity_solutions
 using ..Matching:
     Route,
     ConjugatedRoute,
@@ -290,9 +292,9 @@ TeukolskyPairEvaluator(route, converter, inv_scale, infinity_series, infinity_sc
 # conversion's own error eps (2 omega r)^4: the conversion from (X, X') amplifies the rounding of X
 # by about that much (R_in of (s, l, m, a, omega) = (-2, 2, 2, 0, 15) was off by 2e-7 at r = 6 and
 # 3e-5 at r = 20), the series not at all, given an accurate B_ref (Matching._complex_path_reflection).
-struct TeukolskyTwoWave
+struct TeukolskyTwoWave{W}
     a::Float64
-    omega::Float64
+    omega::W
     s::Int
     incidence::ComplexF64
     reflection::ComplexF64
@@ -330,6 +332,25 @@ function _two_wave_pair(t::TeukolskyTwoWave, r)
     Rin, dRin, Rout, dRout, err = _infinity_solutions(t.s, t.a, t.omega, ComplexF64(r), t.cin, t.cout)
     _two_wave_series_ok(err, t.omega, r) || return nothing
     return t.incidence * Rin + t.reflection * Rout, t.incidence * dRin + t.reflection * dRout, err
+end
+
+# Keep each wave and its uncertainty separate. A perturbation of the phase,
+# amplitude or series value multiplies both entries. Differentiating the
+# series tail adds a term proportional to its power of r to the derivative.
+function _damped_two_wave_pair(t::TeukolskyTwoWave, r, rstar, amplitude_errors)
+    w = t.omega
+    Rin, dRin, Rout, dRout, tail_in, tail_out = _infinity_components(
+        t.s, t.a, w, ComplexF64(r), t.cin, t.cout,
+        t.incidence * cis(-w * rstar), t.reflection * cis(w * rstar))
+    # Use the asymptotic reconstruction on the infinity side of the crossover.
+    abs(Rin) <= 0.1 * abs(Rout) && abs(dRin) <= 0.1 * abs(dRout) || return nothing
+    roundoff = eps(Float64) * (1 + abs(w * rstar))
+    in_error = amplitude_errors[1] + tail_in + roundoff
+    out_error = amplitude_errors[2] + tail_out + roundoff
+    slope_error = (length(t.cin) * tail_in * abs(Rin) +
+        (length(t.cout) + abs(2 * t.s + 1)) * tail_out * abs(Rout)) / r
+    return (; incoming=SVector(Rin, dRin), outgoing=SVector(Rout, dRout),
+        in_error, out_error, slope_error)
 end
 
 # Use the infinity series where it applies (UP, real omega; IN at large r, real omega); otherwise

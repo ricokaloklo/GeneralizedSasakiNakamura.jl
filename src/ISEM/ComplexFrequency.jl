@@ -4,6 +4,7 @@ using ...GeneralizedSasakiNakamura: IN, UP, Mode, GSNRadialFunction, TeukolskyRa
 
 using Logging: NullLogger, with_logger
 import Logging
+using StaticArrays: SVector
 using ...Coordinates: r_from_rstar, rstar_from_r
 using ...ConversionFactors
 using ...Solutions: Teukolsky_radial_function_from_Sasaki_Nakamura_function_conversion_matrix
@@ -38,6 +39,8 @@ import ..ManoSuzukiTakasugiInfinity:
     negative_imaginary_axis_strength_fast
 import ..RadialFunctions:
     teukolsky_horizon_pair,
+    TeukolskyTwoWave,
+    _damped_two_wave_pair,
     TeukolskyRadialEvaluator,
     TeukolskySolution,
     _teukolsky_converter,
@@ -48,6 +51,7 @@ import ..RadialFunctions:
     y_branch_supported,
     y_radial_function,
     route_y_solution
+using ..ComplexPathAmplitudes: _infinity_in_coefficients, _infinity_out_coefficients
 
 export ComplexParameters, ComplexControls
 export ComplexContour, ComplexRoutePlan, ComplexRoute
@@ -131,6 +135,13 @@ end
 struct ComplexManoSuzukiTakasugiEvaluator{P,M}
     params::P
     plan::M
+end
+
+struct ComplexTwoWaveEvaluator{E,W}
+    inner::E
+    waves::W
+    amplitude_errors::Tuple{Float64,Float64}
+    rstar_min::Float64
 end
 
 # A complex-frequency solution: mode parameters, requested controls, state
@@ -3098,8 +3109,10 @@ function _post_route end
 Build the IN or UP GSN solution at complex `omega` (nonzero imaginary part).
 `backend = :direct_rational` (default) integrates along two physical r* rays
 and matches at a real junction, with consensus retries and fallbacks where the
-match is ill-conditioned; `:mst` uses the complete MST representation and
-`:p_equation` the P-equation builder. Passing route-fixing controls (`xm`, `N`,
+match is ill-conditioned. For damped IN solutions with a resolved scaled
+infinity match, real-radius evaluation can use the matched infinity waves
+where outward propagation loses accuracy. `:mst` uses the complete MST
+representation and `:p_equation` the P-equation builder. Passing route-fixing controls (`xm`, `N`,
 `lambda`, `nu`, `small_frequency_expansion`, ...) disables the retries and fallbacks.
 `pole_normalization=true` sets the incidence amplitude exactly to zero (for
 use at a mode frequency).
@@ -3114,10 +3127,103 @@ function complex_route(
         large_frequency_expansion, pole_normalization,
     )
     # Route-fixing controls (a tolerance alone only sets accuracy targets) or the pole normalization: as built.
-    backend == :direct_rational && controls === nothing && !pole_normalization &&
-        all(isnothing, (lambda, nu, xm, rhom, N, small_frequency_expansion, large_frequency_expansion)) ||
-        return route
-    return Base.inferencebarrier(_post_route)(route)
+    if backend == :direct_rational && controls === nothing && !pole_normalization &&
+            all(isnothing, (lambda, nu, xm, rhom, N, small_frequency_expansion, large_frequency_expansion))
+        route = Base.inferencebarrier(_post_route)(route)
+    end
+    return _with_damped_two_wave(route)
+end
+
+function _with_damped_two_wave(route::ComplexRoute)
+    p = route.params
+    # Use only the amplitudes from the independently resolved infinity match.
+    # An analytic overlay or pole normalization can change those amplitudes.
+    route.branch === :IN && imag(p.omega) < 0 && !iszero(real(p.omega)) &&
+        route.state_evaluator isa ComplexRationalEvaluator &&
+        get(route.metadata, :amplitude_match_policy, nothing) === :scaled_infinity_endpoint &&
+        get(route.metadata, :amplitude_backend, nothing) === :complex_rational &&
+        get(route.metadata, :pole_normalization, nothing) === nothing || return route
+    errors = amplitude_errors(route)
+    all(isfinite, errors) && all(isfinite, (route.teukolsky_incidence, route.teukolsky_reflection)) &&
+        !iszero(route.teukolsky_reflection) || return route
+    cin = _infinity_in_coefficients(p.s, p.m, p.a, p.omega, p.lambda, 80)
+    cout = _infinity_out_coefficients(p.s, p.m, p.a, p.omega, p.lambda, 80)
+    waves = TeukolskyTwoWave(p.a, p.omega, p.s, route.teukolsky_incidence,
+        route.teukolsky_reflection, cin, cout, p.rplus + 2 * p.kappa)
+    # An outward march amplifies relative incoming/outgoing contamination by
+    # exp(2 |Im omega| Delta r*). Only check after that can cost half the bits.
+    rstar_min = route.metadata.match_rstar + log(inv(eps(Float64))) / (4 * abs(imag(p.omega)))
+    return _with(route; state_evaluator=ComplexTwoWaveEvaluator(route.state_evaluator, waves, errors, rstar_min))
+end
+
+function _damped_two_wave_state(e::ComplexTwoWaveEvaluator, r, rstar, legacy)
+    r >= e.waves.r_two && rstar >= e.rstar_min || return nothing
+    waves = _damped_two_wave_pair(e.waves, Float64(r), rstar, e.amplitude_errors)
+    waves === nothing && return nothing
+    radial = waves.incoming + waves.outgoing
+    all(isfinite, radial) || return nothing
+    r_errors = waves.in_error * abs.(waves.incoming) + waves.out_error * abs.(waves.outgoing) +
+        SVector(0.0, waves.slope_error)
+    r_error = maximum(r_errors ./ abs.(radial))
+    isfinite(r_error) || return nothing
+    p = e.inner.params
+    matrix = Teukolsky_radial_function_from_Sasaki_Nakamura_function_conversion_matrix(
+        p.s, p.m, p.a, p.omega, p.lambda, Float64(r))
+    legacy_state = SVector(legacy.X, legacy.dXdrstar)
+    # Preserve a legacy state that agrees with the independently reconstructed
+    # one. Require a discrepancy in both representations, well clear of the
+    # estimated uncertainty from the amplitudes, tails and transformation.
+    agreement = sqrt(eps(Float64))
+    _state_pair_error(matrix * legacy_state, radial) > max(agreement, 8 * r_error) || return nothing
+    diagonal = matrix[1,1] * matrix[2,2]
+    antidiagonal = matrix[2,1] * matrix[1,2]
+    determinant = diagonal - antidiagonal
+    isfinite(determinant) && !iszero(determinant) || return nothing
+    inverse = inv(matrix)
+    incoming = inverse * waves.incoming
+    outgoing = inverse * waves.outgoing
+    gsn = incoming + outgoing
+    all(isfinite, gsn) || return nothing
+    x_errors = waves.in_error * abs.(incoming) + waves.out_error * abs.(outgoing) +
+        abs.(inverse[:, 2]) * waves.slope_error
+    determinant_error = eps(Float64) * (abs(diagonal) + abs(antidiagonal)) / abs(determinant)
+    conversion_error = eps(Float64) * (abs.(inverse) * (abs.(waves.incoming) + abs.(waves.outgoing)))
+    x_error = determinant_error + maximum((x_errors + conversion_error) ./ abs.(gsn))
+    isfinite(x_error) &&
+        _state_pair_error(legacy_state, gsn) > max(agreement, 8 * x_error) || return nothing
+    return (X=gsn[1], dXdrstar=gsn[2], R=radial[1], Rp=radial[2], r_error, x_error)
+end
+
+function _state_at_r(e::ComplexTwoWaveEvaluator, r::Real)
+    legacy = _state_at_r(e.inner, r)
+    r < e.waves.r_two && return legacy
+    state = _damped_two_wave_state(e, r, rstar_from_r(e.waves.a, Float64(r)), legacy)
+    state === nothing && return legacy
+    return (; state.X, state.dXdrstar, error=state.x_error, patches=legacy.patches)
+end
+
+function (e::ComplexTwoWaveEvaluator)(rstar::Real)
+    rs = Float64(rstar)
+    rs < e.rstar_min && return e.inner(rstar)
+    r = r_from_rstar(e.waves.a, rs)
+    legacy = _state_at_r(e.inner, r)
+    state = _damped_two_wave_state(e, r, rs, legacy)
+    state === nothing && return (legacy.X, legacy.dXdrstar, legacy.error)
+    return state.X, state.dXdrstar, state.x_error
+end
+
+function (e::ComplexTwoWaveEvaluator)(rstars::AbstractVector{<:Real})
+    X, dXdrstar, errors = e.inner(rstars)
+    for (index, rstar) in enumerate(rstars)
+        rs = Float64(rstar)
+        rs >= e.rstar_min || continue
+        r = r_from_rstar(e.waves.a, rs)
+        legacy = (; X=X[index], dXdrstar=dXdrstar[index])
+        state = _damped_two_wave_state(e, r, rs, legacy)
+        state === nothing && continue
+        X[index], dXdrstar[index], errors[index] = state.X, state.dXdrstar, state.x_error
+    end
+    return X, dXdrstar, errors
 end
 
 # GSN state (X, dXdrstar, error) of a route at a real radius r > rplus.
@@ -3131,11 +3237,24 @@ struct ComplexTeukolskyPair{R,C,T}
     route::R
     converter::C
     inv_scale::T
+    use_two_wave::Bool
 end
 
 @inline function _teukolsky_state(evaluator::ComplexTeukolskyPair, r::Real)
     route = evaluator.route
-    state = complex_route_state_r(route, r)
+    source = route.state_evaluator
+    if source isa ComplexTwoWaveEvaluator
+        state = _state_at_r(source.inner, r)
+        if evaluator.use_two_wave && r >= source.waves.r_two
+            rstar = rstar_from_r(route.params.a, Float64(r))
+            reconstructed = _damped_two_wave_state(source, r, rstar, state)
+            reconstructed === nothing || return (
+                R=evaluator.inv_scale * reconstructed.R,
+                Rp=evaluator.inv_scale * reconstructed.Rp, error=reconstructed.r_error)
+        end
+    else
+        state = _state_at_r(source, r)
+    end
     p = route.params
     x = (Float64(r) - p.rplus) / (Float64(r) - p.rminus)
     dxdrstar = dx_drstar(p, x)
@@ -3491,7 +3610,7 @@ function route_teukolsky_solution(route::ComplexRoute; normalize=:teukolsky, sca
     pair_converter = converter === nothing ?
         _teukolsky_converter(p) : converter
     pair = ComplexTeukolskyPair(
-        route, pair_converter, inv(scale_value))
+        route, pair_converter, inv(scale_value), converter === nothing)
     transformation = _matching_transformation_module()
     tuple_value = ComplexTeukolskyTuple(
         p, pair, getfield(transformation, :d2R))
