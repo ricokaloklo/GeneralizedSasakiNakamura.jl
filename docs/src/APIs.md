@@ -347,7 +347,12 @@ recorded as a failed mode if that also fails.
 mode = Teukolsky_pointparticle_mode(s, l, m, n, k, a, p, e, x; method = "auto", N = -1, K = -1, Nmax = 2^12, Kmax = 2^9, tol = 1e-8)
 ```
 
-Computes one inhomogeneous Teukolsky mode for a bound Kerr geodesic:
+Computes one inhomogeneous Teukolsky mode for a bound Kerr geodesic.
+
+For an exactly polar arbitrary-precision orbit, the mode integral uses interior polar nodes. A positive
+zero for `x` selects the limit from `x > 0`, and a negative zero selects the limit from `x < 0`, for both
+the frequency and the Carter average. To describe the same mode on the negative side, use
+`k_minus = k_plus + 2m`.
 
 | parameter | meaning |
 | :--- | :--- |

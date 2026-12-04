@@ -4,9 +4,10 @@
 # orbit from KerrGeodesics in that type (its functions of Mino time evaluate at the working precision), the
 # spin-weighted spheroidal harmonic from SpinWeightedSpheroidalHarmonics in that type, the Y function from the
 # arbitrary-precision ISEM route (Y_radial with the same type), and the source integral over the radial and polar
-# Mino phases q_r, q_theta in [0, pi] by the trapezoidal rule, whose error falls exponentially for the periodic,
-# analytic integrand. Each phase grid is doubled until the amplitude changes by less than `tol` (default 1e3 eps(T));
-# an equatorial orbit has a single polar node (theta = pi/2) and a circular one a single radial node. The source
+# Mino phases q_r, q_theta in [0, pi] by the trapezoidal rule. Exactly polar orbits use midpoints in q_theta to
+# keep angular source evaluations between pole crossings. Each phase grid is doubled until the amplitude changes
+# by less than `tol` (default 1e3 eps(T)). An equatorial orbit has a single polar node (theta = pi/2) and a circular
+# one a single radial node. The source
 # terms are those of GridSampling.integrand_generic_sample_cheby (s = -2 at infinity, s = +2 at the horizon),
 # written for a generic number type; the binary64 routes are not touched.
 module ArbitraryPrecisionModes
@@ -51,7 +52,11 @@ _cross(KG) = KG["CrossFunction"] === nothing ? (q -> 0, q -> 0, q -> 0, q -> 0) 
 
 # Phase nodes and trapezoidal weights on [0, pi] (n >= 2), or the single node 0 with weight pi. (Packing the radial
 # nodes towards periapsis with q = u - alpha sin(u) converged more slowly at (0.9, 8, 0.95, 1) for every alpha tried.)
-function _phase_grid(::Type{T}, n::Int) where {T}
+function _phase_grid(::Type{T}, n::Int; midpoints::Bool=false) where {T}
+    if midpoints
+        step = T(pi) / n
+        return [(T(i) - one(T) / 2) * step for i in 1:n], fill(step, n)
+    end
     n == 1 && return T[zero(T)], T[T(pi)]
     q = collect(range(zero(T), T(pi); length = n))
     w = fill(T(pi) / (n - 1), n)
@@ -111,13 +116,13 @@ function _y_samples(Ysol, rv)
     return Y, Yp, X
 end
 
-# Trapezoidal amplitude on the (q_r, q_θ) grid: the source terms of integrand_generic_sample_cheby (s = -2 and s = +2) at
+# Quadrature on the (q_r, q_θ) grid: the source terms of integrand_generic_sample_cheby (s = -2 and s = +2) at
 # each node, weighted and summed.
 function _amplitude(o::APModeOrbit{T}, s, m, n, k, ω, λ, Ysol, SH, incidence, Nr, Kθ) where {T}
     a, E, Lz = o.a, o.E, o.Lz
     ϒt = o.frequencies[1]
     qr, wr = _phase_grid(T, Nr)
-    qθ, wθ = _phase_grid(T, Kθ)
+    qθ, wθ = _phase_grid(T, Kθ; midpoints=iszero(o.x))
     rv, rsv, Δtr, Δφr, urv = _radial_samples(o, qr)
     θv, Δtθ, Δφθ, uθv = _polar_samples(o, qθ)
     S0, S1, S2 = _swsh_samples(SH, θv, s, m, a * ω, λ)
@@ -207,14 +212,13 @@ function _amplitude(o::APModeOrbit{T}, s, m, n, k, ω, λ, Ysol, SH, incidence, 
     return -im * T(pi) * factor * Jlmnk * cis(Xi) * η / (ϒt * κ * incidence), floor_
 end
 
-# Mino-time polar average of (m cot^2θ Lz - a^2 ω cos^2θ E) / π on the q_θ grid (the Carter flux factor).
-# m <L_z cot^2 theta> - a^2 omega E <cos^2 theta> from KerrGeodesics' closed-form Mino averages in the type T (the
-# polar trapezoid it replaces was wrong by a factor of order coth(K x) for nearly polar orbits); L_z = 0 exactly takes
-# the mean, 0, of the two one-sided limits of <L_z / sin^2 theta>, as the binary64 route does.
+# KerrGeodesics uses signbit(x) at x = 0 for both the orbital frequencies and
+# the polar average <L_z / sin^2 theta>. Use that same side to keep the Carter
+# term m <L_z cot^2 theta> + k Υθ consistent with the mode frequency.
 function _carter_factor(o::APModeOrbit{T}, m, ω) where {T}
     o.equatorial && return zero(T)
     averages = kerr_geo_mino_averages(o.a, o.p, o.e, o.x)
-    lz_cot2 = iszero(o.Lz) ? zero(T) : T(averages.lz_over_sin2_theta) - o.Lz
+    lz_cot2 = T(averages.lz_over_sin2_theta) - o.Lz
     return m * lz_cot2 - o.a^2 * ω * o.E * T(averages.z2_theta)
 end
 

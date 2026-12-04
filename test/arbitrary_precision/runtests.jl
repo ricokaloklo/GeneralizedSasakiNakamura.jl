@@ -228,7 +228,29 @@ end
         @test Einf isa BigFloat
         @test abs(Einf / big"2.684397739551056800957597197786816721611e-5" - 1) < big"1e-34"
         @test abs(Ehor / big"5.654138734536942973248997741647276606086e-9" - 1) < big"1e-34"
+        polar = GSN.Teukolsky_pointparticle_mode(-2, 2, 2, 0, 0, big"0.0", big"10.0", big"0.0", big"0.0")
+        # A pi/2 rotation of the equatorial (2, 2) mode has amplitude weight 1/4.
+        @test polar.energy_flux / Einf ≈ big"0.0625" rtol=big"1e-32"
     end
     @test_throws ArgumentError GSN.Teukolsky_pointparticle_mode(-2, 2, 2, 0, 0, big"0.0", big"10.0", big"0.0", big"1.0";
         submission = :anything, Nmax = 2^12, Kmax = 2^9)
+end
+
+@testset "exactly polar arbitrary-precision point-particle modes" begin
+    setprecision(BigFloat, 113) do
+        a, p, zero_x = BigFloat(0.5), BigFloat(10), BigFloat(0)
+        for s in (-2, 2)
+            plus = GSN.Teukolsky_pointparticle_mode(s, 2, 2, 0, 0, a, p, zero_x, zero_x; tol=big"1e-18")
+            minus = GSN.Teukolsky_pointparticle_mode(s, 2, 2, 0, 4, a, p, zero_x, -zero_x; tol=big"1e-18")
+            @test plus.mode.omega == minus.mode.omega
+            @test plus.amplitude ≈ minus.amplitude rtol=big"1e-26"
+            @test plus.energy_flux ≈ minus.energy_flux rtol=big"1e-26"
+            @test plus.Carter_const_flux ≈ minus.Carter_const_flux rtol=big"1e-26"
+            if s == -2
+                # Extrapolation from aligned modes at x = ±0.02, ±0.01 and ±0.005.
+                @test plus.energy_flux ≈ big"1.980465355041594e-6" rtol=big"1e-12"
+                @test plus.Carter_const_flux ≈ big"4.588201705119912e-4" rtol=big"1e-12"
+            end
+        end
+    end
 end

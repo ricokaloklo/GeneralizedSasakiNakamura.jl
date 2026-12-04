@@ -2145,6 +2145,8 @@ Both ISEM convolution paths use `ISEM` for their homogeneous radial input.
 `N` and `K` are the starting sizes of the radial and polar sampling grids (uniform grids for the trapezoidal paths, Chebyshev nodes for the Levin paths);
 `N, K ≤ 0` select the defaults, `N = 256` and `K = 64` (`K = 32` for the Levin paths). `N`, `K`, `Nmax` and `Kmax` must be powers of 2.
 `tol = nothing` means `1e-8` for a binary64 orbit and the arbitrary-precision route's own default for a wider one.
+The arbitrary-precision route uses interior polar nodes at `x = 0`. The sign of zero selects the one-sided
+orbital frequency and Carter average. For the same mode on both sides, use `k_minus = k_plus + 2m`.
 The ISEM trapezoidal path doubles the grid, up to `Nmax` and `Kmax`, until the relative change of the energy flux between successive grids is at most `min(sample_tol, 3*sqrt(tol))`,
 or the flux falls below `truncation_floor`. `max_flux` is the flux scale of this test: a mode whose energy flux exceeds it must converge more tightly
 (the total-flux summation passes an estimate of the total flux). `threaded_sampling = true` samples the radial function and the harmonic over the grid with multiple threads.
