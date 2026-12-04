@@ -46,6 +46,57 @@ mirror_root(a, s, l, m, n; convention=:overtone) =
     end
 end
 
+@testset "QNM sequences preserve the branch across large spin steps" begin
+    schwarzschild_n1 = SCHWARZSCHILD_SCAN[2].omega
+    mode = QNMMode(-2, 2, 2, 1)
+    coarse = qnm_sequence([0.99, 0.0], -2, 2, 2, 1)
+    @test [r.a for r in coarse] == [0.99, 0.0]
+    @test all(r -> r.status == :accepted && r.overtone_index == 1, coarse)
+    @test coarse[end].omega ≈ schwarzschild_n1 atol=1e-12 rtol=0
+    path = coarse[end].provenance.spin_path
+    @test first(path) == 0.99 && last(path) == 0.0
+    @test maximum(abs, diff(path)) <= 0.02 + eps(Float64)
+
+    spins = [0.0, 0.5, 0.9, 0.99, 0.99]
+    forward = qnm_sequence(mode, spins)
+    @test [r.a for r in forward] == spins
+    @test all(r -> r.status == :accepted, forward)
+    @test forward[end].omega ≈ coarse[1].omega atol=1e-12 rtol=0
+    @test forward[end] === forward[end - 1]
+
+    across_zero = qnm_sequence(QNMMode(-2, 2, 2, 2), [0.98, -0.98])
+    @test [r.a for r in across_zero] == [0.98, -0.98]
+    @test all(r -> r.status == :accepted, across_zero)
+    @test across_zero[end].omega ≈ qnm_frequency(-0.98, -2, 2, 2, 2).omega atol=1e-12 rtol=0
+    @test first(across_zero[end].provenance.spin_path) == 0.98
+
+    mirror_mode = QNMMode(-2, 2, -2, 1, :negative_real)
+    mirror_sequence = qnm_sequence([0.99, 0.0], -2, 2, -2, 1, mirror)
+    @test all(r -> r.status == :accepted && r.mode == mirror_mode, mirror_sequence)
+    @test mirror_sequence[end].omega ≈ -conj(schwarzschild_n1) atol=1e-12 rtol=0
+    seeded = qnm_sequence(mirror_mode, [0.99, 0.0];
+        guess=mirror_sequence[1].omega, convention=:leaver, inversion_index=1)
+    @test all(r -> r.status == :accepted && ismissing(r.overtone_index) && r.inversion_index == 1, seeded)
+    @test seeded[end].omega ≈ -conj(schwarzschild_n1) atol=1e-12 rtol=0
+
+    near_extremal_spins = [0.99, 0.9999, 0.999999, 0.99]
+    near_extremal = qnm_sequence(mode, near_extremal_spins)
+    @test [r.a for r in near_extremal] == near_extremal_spins
+    @test all(r -> r.status == :accepted, near_extremal)
+    @test near_extremal[2].omega ≈ qnm_frequency(mode, 0.9999).omega atol=1e-10 rtol=0
+    gap = sqrt(1 - near_extremal_spins[3]^2)
+    surface_gravity = gap / (2 * (1 + gap))
+    @test -imag(near_extremal[3].omega) / surface_gravity ≈ 1.5 atol=0.01 rtol=0
+    @test near_extremal[end].omega ≈ coarse[1].omega atol=1e-12 rtol=0
+
+    extremal = qnm_sequence(mode, [0.99, 1.0, 0.0];
+        guess=coarse[1].omega, convention=:leaver)
+    @test [r.a for r in extremal] == [0.99, 1.0, 0.0]
+    @test all(r -> r.status == :accepted && ismissing(r.overtone_index), extremal)
+    @test extremal[2].stop_reason == :exact_extremal_zdm_accumulation_endpoint
+    @test extremal[end].omega ≈ schwarzschild_n1 atol=1e-12 rtol=0
+end
+
 # ---------------------------------------------------------------------------------------------------
 # Kerr roots against independent Leaver radial + angular CF roots (47-57 converged digits).
 # ---------------------------------------------------------------------------------------------------
@@ -271,7 +322,7 @@ end
     @test excitation isa ExcitationFactorResult
     @test excitation.B_gsn ≈ ordinary_mode.excitation_factor rtol=1e-8
     @test excitation.B_teukolsky ≈ Q068.excitation_teukolsky / im rtol=1e-8
-    # Sequences along spin seed each step from the previous root.
+    # Sequences continue from the previous root.
     sequence = qnm_sequence(QNMMode(-2, 2, 2, 0), [0.0, 0.3, 0.68])
     @test length(sequence) == 3
     @test all(r -> r.status == :accepted, sequence)
@@ -628,6 +679,25 @@ end
         @test last(sequence).a == 0.4
         @test last(sequence).stop_reason == :negative_imaginary_axis_endpoint
         @test all(r -> r.status == :accepted, sequence[1:(end - 1)])
+
+        # An automatic selection may start on either segment, but a single
+        # sequence cannot continue from one segment to the other across the gap.
+        axisymmetric_mode = QNMMode(-2, 2, 0, 10)
+        across_endpoint = qnm_sequence(axisymmetric_mode, [0.0, 0.5, 0.6]; segment=:auto)
+        @test [r.a for r in across_endpoint] == [0.0, 0.5]
+        @test across_endpoint[end].stop_reason == :negative_imaginary_axis_endpoint
+        @test across_endpoint[end].provenance.sequence_segment == 0
+        from_second_segment = qnm_sequence(axisymmetric_mode, [0.5, 0.52, 0.39]; segment=:auto)
+        @test [r.a for r in from_second_segment] == [0.5, 0.52, 0.39]
+        @test all(r -> r.status == :accepted, from_second_segment[1:2])
+        @test from_second_segment[end].status == :failed
+        @test all(r -> r.provenance.sequence_segment == 1, from_second_segment)
+
+        reflected_endpoint = qnm_sequence(axisymmetric_mode, [-0.25, -0.5])
+        @test reflected_endpoint[end].a == -0.5
+        @test reflected_endpoint[end].stop_reason == :negative_imaginary_axis_endpoint
+        @test reflected_endpoint[end].provenance.endpoint_spin ≈
+            -across_endpoint[end].provenance.endpoint_spin atol=1e-6 rtol=0
     end
 end
 

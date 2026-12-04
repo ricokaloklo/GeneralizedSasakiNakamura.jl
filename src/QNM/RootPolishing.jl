@@ -810,7 +810,8 @@ function _polish_frequency_root(mode::QNMMode, a::T, initial::Complex{T};
         cf_maximum_iterations::Int, root_tolerance::T,
         maximum_root_iterations::Int, trust_radius::T,
         derivative_step_scale=one(T),
-        near_as_role::Symbol=:none) where {T<:AbstractFloat}
+        near_as_role::Symbol=:none,
+        sequence_continuation::Bool=false) where {T<:AbstractFloat}
     if _near_as_mano_suzuki_takasugi_required(mode, a, T, near_as_role)
         return _polish_mano_suzuki_takasugi_incidence_root(
             mode, Float64(a), ComplexF64(initial); angular_order, sheet_id,
@@ -818,13 +819,17 @@ function _polish_frequency_root(mode::QNMMode, a::T, initial::Complex{T};
             trust_radius=Float64(trust_radius), derivative_step_scale=Float64(derivative_step_scale),
         )
     end
+    scale = _near_extremal_derivative_scale(mode, a)
+    if sequence_continuation && abs(a) >= T(0.999) &&
+            _extremal_zdm_endpoint_scope(mode, sign(a))
+        scale = min(scale, T(2) * sqrt(one(T) - a^2))
+    end
     return _polish_leaver_root(
         mode, a, initial;
         angular_order, sheet_id, inversion_index, excluded_roots,
         cf_tolerance, cf_minimum_iterations, cf_maximum_iterations,
         root_tolerance, maximum_root_iterations, trust_radius,
-        derivative_step_scale=T(derivative_step_scale) *
-            _near_extremal_derivative_scale(mode, a))
+        derivative_step_scale=T(derivative_step_scale) * scale)
 end
 
 _root_equation(evaluation) = hasproperty(evaluation, :root_equation) ?
@@ -1385,11 +1390,12 @@ function _extremal_damped_limit_result(mode::QNMMode, a::T;
         cf_tolerance, cf_minimum_iterations::Int,
         cf_maximum_iterations::Int, root_tolerance,
         stability_tolerance, maximum_root_iterations::Int,
-        trust_radius) where {T<:AbstractFloat}
-    tabulated = _tabulated_extremal_root(mode, a; guess, convention,
-        inversion_index, angular_order, sheet_id)
-    tabulated === nothing || return tabulated
-    if guess === nothing && convention == :overtone && inversion_index === :auto
+        trust_radius, previous_root=nothing,
+        initial_spin_step=0.005, maximum_spin_step=0.02, minimum_spin_step=1.0e-6) where {T<:AbstractFloat}
+    if previous_root === nothing && guess === nothing && convention == :overtone && inversion_index === :auto
+        tabulated = _tabulated_extremal_root(mode, a; guess, convention,
+            inversion_index, angular_order, sheet_id)
+        tabulated === nothing || return tabulated
         fast = _extremal_moderate_spin_result(mode, a; angular_order,
             sheet_id, cf_tolerance, cf_minimum_iterations,
             cf_maximum_iterations, root_tolerance, stability_tolerance,
@@ -1404,6 +1410,7 @@ function _extremal_damped_limit_result(mode::QNMMode, a::T;
     rows = NamedTuple[]
     previous = guess === nothing ? nothing : _complex_of_type(T, guess)
     selected_inversion = inversion_index
+    sequence_anchor = nothing
 
     for (index, spin) in pairs(spins)
         # Without a caller guess every ladder spin is reached by its own
@@ -1419,7 +1426,9 @@ function _extremal_damped_limit_result(mode::QNMMode, a::T;
             mode, spin; guess=source_guess, convention, inversion_index=selected_inversion, continuation_coordinate=:nu,
             angular_order, sheet_id=Symbol(sheet_id, :_extremal_limit_, index), cf_tolerance, cf_minimum_iterations,
             cf_maximum_iterations, root_tolerance, stability_tolerance, maximum_root_iterations, trust_radius,
+            previous=previous_root, initial_spin_step, maximum_spin_step, minimum_spin_step,
         )
+        previous_root === nothing || (previous_root = result)
         initial_failure = result.status == :accepted ? nothing : result
         if !(result.status == :accepted ||
                 (result.status == :estimated && (mode.n >= 5 || _float64_certified_estimate(result)))) &&
@@ -1452,6 +1461,8 @@ function _extremal_damped_limit_result(mode::QNMMode, a::T;
                 Int(selected_inversion),
         )
         omega = _complex_of_type(T, result.omega)
+        sequence_anchor = (; a=spin, omega, angular_A=result.angular_A,
+            inversion_index=result.inversion_index)
         push!(roots, omega)
         push!(rows, (
             kappa=kappas[index],
@@ -1500,6 +1511,7 @@ function _extremal_damped_limit_result(mode::QNMMode, a::T;
         all_sources_accepted,
         family_classification=family.family,
         family_ratios=family.ratios,
+        sequence_anchor,
     )
 
     if family.family == :ZDM
@@ -1565,8 +1577,7 @@ function _extremal_ladder_family(mode::QNMMode, a, roots)
     target = mode.m * a / 2
     distances = [abs(root - target) for root in roots[end-2:end]]
     ratios = (distances[2] / distances[1], distances[3] / distances[2])
-    synchronous = mode.m * a > 0 && (mode.branch == :positive_real ?
-        real(target) > 0 : real(target) < 0)
+    synchronous = _branch_sign(mode) * target > 0
     family = !synchronous ? :DM :
         all(r -> r <= oftype(r, 0.7), ratios) ? :ZDM :
         all(r -> r >= oftype(r, 0.8), ratios) ? :DM : :ambiguous
@@ -1721,6 +1732,10 @@ re-emerged `n₁` (implemented for `m=0` only), and `segment=:auto` returns the 
 segment that exists at `a`. See the QNM manual page for the stop reasons.
 """
 function qnm_frequency(mode::QNMMode, a; segment=0, kwargs...)
+    return _qnm_frequency(mode, a, nothing; segment, kwargs...)
+end
+
+function _qnm_frequency(mode::QNMMode, a, previous; segment, kwargs...)
     _working_type(a, get(kwargs, :guess, nothing))   # binary64 only
     selected_segment = _qnm_segment(segment)
     convention = _qnm_convention(get(kwargs, :convention, :overtone))
@@ -1731,13 +1746,16 @@ function qnm_frequency(mode::QNMMode, a; segment=0, kwargs...)
     default_keyword(k) = k === :convention ||
         (k === :guess && kwargs[k] === nothing) ||
         (k === :inversion_index && kwargs[k] === :auto)
-    table_root = selected_segment === 0 && a isa Float64 &&
+    table_root = previous === nothing && selected_segment === 0 && a isa Float64 &&
         all(default_keyword, keys(kwargs)) &&
         _qnm_convention(get(kwargs, :convention, :overtone)) == :overtone ?
         _kappa_squared_table_root(a < 0 ? QNMMode(internal_mode.s,
             internal_mode.l, -internal_mode.m, internal_mode.n,
             internal_mode.branch) : internal_mode, abs(a)) : nothing
-    result = if table_root !== nothing
+    result = if previous !== nothing
+        _qnm_frequency_labeled(internal_mode, a; previous,
+            segment=selected_segment, kwargs...)
+    elseif table_root !== nothing
         a < 0 ? _spin_reflected_result(internal_mode, a, table_root;
             angular_order=32, sheet_id=:qnm_kappa_squared_table) : table_root
     elseif selected_segment === 0
@@ -1839,7 +1857,7 @@ _relabel_result(result, mode::QNMMode) = result
 function _continue_in_spin!(state, mode::QNMMode, sequence_target::T;
         selected_coordinate::Symbol, initial_step::T, minimum_step::T,
         maximum_step::T, continuation_root_tolerance::T,
-        polish_options) where {T<:AbstractFloat}
+        polish_options, resolve_extremal_spacing::Bool=false) where {T<:AbstractFloat}
     (; accepted_spins, accepted_coordinates, accepted_roots,
         accepted_angular_A, continuation_rows,
         rejected_continuation_rows) = state
@@ -1849,7 +1867,7 @@ function _continue_in_spin!(state, mode::QNMMode, sequence_target::T;
     while direction *
             (sequence_target - accepted_coordinates[end]) > zero(T)
         if length(accepted_coordinates) < 3
-            proposed_step = initial_step
+            proposed_step = min(initial_step, maximum_step)
         else
             curvature = max(
                 _continuation_curvature(
@@ -1864,13 +1882,21 @@ function _continue_in_spin!(state, mode::QNMMode, sequence_target::T;
         end
         remaining = abs(sequence_target - accepted_coordinates[end])
         attempted_step = min(proposed_step, remaining)
+        if resolve_extremal_spacing
+            # Detuning and overtone spacing shrink near extremality. Keep the
+            # step small relative to the distance to the extremal coordinate.
+            extremal_coordinate = selected_coordinate == :nu ? T(π / 2) : one(T)
+            attempted_step = min(attempted_step,
+                max(eps(accepted_coordinates[end]),
+                    T(0.125) * (extremal_coordinate - abs(accepted_coordinates[end]))))
+        end
         attempt = 0
         accepted_step = false
 
         while !accepted_step
             attempt += 1
-            next_coordinate = accepted_coordinates[end] +
-                direction * attempted_step
+            next_coordinate = attempted_step == remaining ? sequence_target :
+                accepted_coordinates[end] + direction * attempted_step
             next_spin = selected_coordinate == :nu ?
                 sin(next_coordinate) : next_coordinate
             predictor = _continuation_predictor(
@@ -1950,7 +1976,8 @@ function _qnm_frequency_labeled(mode::QNMMode, a; guess=nothing,
         trust_radius=0.2,
         segment::Int=0,
         segment_seed=nothing,
-        spin_seed=nothing)
+        spin_seed=nothing,
+        previous=nothing)
     selected_convention = _qnm_convention(convention)
     T = _working_type(a, guess)
     aT = T(a)
@@ -1958,14 +1985,16 @@ function _qnm_frequency_labeled(mode::QNMMode, a; guess=nothing,
     # binary64 rounding floor.
     abs(aT) > one(T) && throw(DomainError(a,
         "A Kerr spin must satisfy abs(a) <= 1."))
-    if aT < zero(T)
+    if aT < zero(T) && (previous === nothing || aT == -one(T))
         source_mode = QNMMode(
             mode.s, mode.l, -mode.m, mode.n, mode.branch)
+        source_previous = previous === nothing ? nothing :
+            (; a=-previous.a, previous.omega, previous.angular_A, previous.inversion_index)
         source = _qnm_frequency_labeled(
             source_mode, -aT; guess, convention=selected_convention, inversion_index, continuation_coordinate,
             angular_order, sheet_id=Symbol(sheet_id, :_positive_spin_source), cf_tolerance, cf_minimum_iterations,
             cf_maximum_iterations, root_tolerance, stability_tolerance, maximum_root_iterations, initial_spin_step,
-            maximum_spin_step, minimum_spin_step, trust_radius, segment, spin_seed,
+            maximum_spin_step, minimum_spin_step, trust_radius, segment, spin_seed, previous=source_previous,
         )
         mapped_order = hasproperty(source.provenance, :angular_order) ?
             source.provenance.angular_order : angular_order
@@ -1979,12 +2008,17 @@ function _qnm_frequency_labeled(mode::QNMMode, a; guess=nothing,
     default_inversion = selected_convention == :leaver ||
         label_contract.algebraically_special_pair ? mode.n :
         label_contract.schwarzschild_sequence_index
-    selected_inversion = automatic_inversion ? default_inversion :
+    selected_inversion = if !automatic_inversion
         Int(inversion_index)
+    elseif previous !== nothing && previous.inversion_index isa Int
+        previous.inversion_index
+    else
+        default_inversion
+    end
     selected_inversion >= 0 || throw(ArgumentError(
         "inversion_index must be nonnegative."))
     overtone_index = selected_convention == :leaver ? missing : mode.n
-    selected_convention == :leaver && guess === nothing &&
+    selected_convention == :leaver && guess === nothing && previous === nothing &&
         throw(ArgumentError(
             "convention=:leaver requires an explicit guess because a " *
             "continued-fraction inversion index does not uniquely label a root."))
@@ -1998,11 +2032,21 @@ function _qnm_frequency_labeled(mode::QNMMode, a; guess=nothing,
     end
     selected_coordinate = _resolve_continuation_coordinate(
         continuation_coordinate, aT, mode)
+    if previous !== nothing && Symbol(lowercase(String(continuation_coordinate))) == :auto &&
+            max(abs(aT), abs(previous.a)) >= T(0.999)
+        selected_coordinate = :nu
+    end
     tolerance_cf = cf_tolerance === nothing ?
         T(mode.n >= 8 ? 1.0e-12 : 1.0e-13) : T(cf_tolerance)
-    maximum_cf_iterations = cf_maximum_iterations === nothing ?
-        _default_cf_maximum_iterations(mode, aT, guess) :
+    cf_spin = previous === nothing ? aT : max(abs(aT), abs(previous.a))
+    cf_seed = previous === nothing ? guess : previous.omega
+    maximum_cf_iterations = if cf_maximum_iterations !== nothing
         Int(cf_maximum_iterations)
+    elseif previous !== nothing && cf_spin >= T(0.99999)
+        max(_default_cf_maximum_iterations(mode, cf_spin, cf_seed), 120000)
+    else
+        _default_cf_maximum_iterations(mode, cf_spin, cf_seed)
+    end
     maximum_cf_iterations >= cf_minimum_iterations || throw(ArgumentError(
         "cf_maximum_iterations must not be below cf_minimum_iterations."))
     tolerance_root = root_tolerance === nothing ? T(1.0e-12) :
@@ -2037,7 +2081,8 @@ function _qnm_frequency_labeled(mode::QNMMode, a; guess=nothing,
             mode, aT; guess, convention=selected_convention, inversion_index, angular_order, sheet_id,
             cf_tolerance=tolerance_cf, cf_minimum_iterations, cf_maximum_iterations=maximum_cf_iterations,
             root_tolerance=tolerance_root, stability_tolerance=tolerance_stability, maximum_root_iterations,
-            trust_radius=radius,
+            trust_radius=radius, previous_root=previous,
+            initial_spin_step, maximum_spin_step, minimum_spin_step,
         )
     end
 
@@ -2052,7 +2097,7 @@ function _qnm_frequency_labeled(mode::QNMMode, a; guess=nothing,
             label_contract.schwarzschild_multiplicity,
         sequence_segment=segment,
     )
-    counterrotating_seed = guess === nothing && segment_seed === nothing ?
+    counterrotating_seed = guess === nothing && segment_seed === nothing && previous === nothing ?
         _counterrotating_near_extremal_seed(mode, aT) : nothing
     if counterrotating_seed !== nothing
         return _counterrotating_conditioned_result(
@@ -2062,26 +2107,32 @@ function _qnm_frequency_labeled(mode::QNMMode, a; guess=nothing,
             stability_tolerance=tolerance_stability,
         )
     end
-    failed_result(omega, reason, provenance) = _failed_result(
-        mode, aT, omega, reason, merge(label_provenance, provenance);
-        convention=selected_convention,
-        overtone_index,
-        inversion_index=selected_inversion)
     seed_result = _labeled_seed(mode, aT, label_contract, (; angular_order, sheet_id, cf_tolerance=tolerance_cf,
             cf_minimum_iterations, cf_maximum_iterations=maximum_cf_iterations,
             root_tolerance=continuation_root_tolerance, maximum_root_iterations, trust_radius=radius);
-        guess, segment_seed, spin_seed, segment, convention=selected_convention, inversion=selected_inversion,
+        guess, segment_seed, spin_seed, segment, previous, convention=selected_convention, inversion=selected_inversion,
         automatic_inversion, automatic_coordinate=Symbol(lowercase(String(continuation_coordinate))) == :auto)
     if automatic_inversion && selected_convention != :leaver &&
             guess === nothing
         selected_inversion = seed_result.seed_inversion_index
     end
-    inversion_selection_policy = automatic_inversion ?
-        (selected_convention != :leaver && guess === nothing ?
-            (label_contract.algebraically_special_pair ?
-                :finite_spin_complete_spectrum_anchor :
-                :schwarzschild_seed_stability_selection) :
-            :input_n_leaver_inversion) : :explicit
+    failed_result = let final_inversion=selected_inversion
+        (omega, reason, provenance) -> _failed_result(
+            mode, aT, omega, reason, merge(label_provenance, provenance);
+            convention=selected_convention, overtone_index,
+            inversion_index=final_inversion)
+    end
+    inversion_selection_policy = if !automatic_inversion
+        :explicit
+    elseif previous !== nothing
+        :previous_sequence_root
+    elseif selected_convention == :leaver || guess !== nothing
+        :input_n_leaver_inversion
+    elseif label_contract.algebraically_special_pair
+        :finite_spin_complete_spectrum_anchor
+    else
+        :schwarzschild_seed_stability_selection
+    end
     _branch_consistent(mode, seed_result.seed) || throw(ArgumentError(
         "The supplied guess is inconsistent with mode.branch."))
     polish_options = (;
@@ -2089,9 +2140,10 @@ function _qnm_frequency_labeled(mode::QNMMode, a; guess=nothing,
         cf_tolerance=tolerance_cf, cf_minimum_iterations,
         cf_maximum_iterations=maximum_cf_iterations,
         root_tolerance=continuation_root_tolerance,
-        maximum_root_iterations, trust_radius=radius, near_as_role)
+        maximum_root_iterations, trust_radius=radius, near_as_role,
+        sequence_continuation=previous !== nothing)
     c = (; input_type=string(typeof(a)), guess, guess_source=seed_result.source, inversion_selection_policy,
-        selected_coordinate, selected_convention, overtone_index, selected_inversion, label_contract,
+        selected_coordinate, selected_convention, overtone_index, selected_inversion, label_contract, previous,
         label_provenance, near_as_role, segment, angular_order, sheet_id, tolerance_cf, cf_minimum_iterations,
         maximum_cf_iterations, tolerance_root, tolerance_stability, continuation_root_tolerance,
         maximum_root_iterations, radius, initial_step, minimum_step, maximum_step, polish_options)
@@ -2118,7 +2170,11 @@ end
 # The seed of the labeled solve: a segment seed, an explicit guess, the near-extremal ZDM asymptotic seed, the
 # near-algebraically-special anchor, the packaged spin-table seed, or the Schwarzschild seed.
 function _labeled_seed(mode::QNMMode, aT::T, label_contract, seed_options; guess, segment_seed, spin_seed, segment,
-        convention, inversion, automatic_inversion, automatic_coordinate) where {T}
+        previous, convention, inversion, automatic_inversion, automatic_coordinate) where {T}
+    previous === nothing || return (
+        seed=previous.omega, seed_spin=previous.a, source=:sequence_continuation,
+        seed_inversion_index=inversion, seed_predictor=:previous_sequence_root,
+        seed_duplicate_distance=T(Inf))
     seed_mode = guess === nothing && convention != :leaver &&
         !ismissing(label_contract.schwarzschild_sequence_index) &&
         label_contract.schwarzschild_sequence_index != mode.n ?
@@ -2179,26 +2235,33 @@ function _labeled_track!(state, mode::QNMMode, aT::T, seed_result, c, failed_res
     current = state.current[]
     spin = seed_result.seed_spin
     coordinate = selected_coordinate == :nu ? asin(spin) : spin
-    polished = _polish_frequency_root(mode, spin, current;
-        polish_options...)
-    append!(continuation_rows, [merge(row, (a=spin,
-        continuation_attempt=1, predictor=current))
-        for row in polished.history])
-    state.last_polish[] = polished
-    if !polished.converged
-        return failed_result(polished.omega,
-            polished.stop_reason, (
-                input_type=c.input_type, guess_source=guess_source, spin_path=accepted_spins,
-                continuation_rows=continuation_rows, rejected_continuation_rows=rejected_continuation_rows,
-            ))
+    if c.previous === nothing
+        polished = _polish_frequency_root(mode, spin, current;
+            polish_options...)
+        append!(continuation_rows, [merge(row, (a=spin,
+            continuation_attempt=1, predictor=current))
+            for row in polished.history])
+        state.last_polish[] = polished
+        if !polished.converged
+            return failed_result(polished.omega,
+                polished.stop_reason, (
+                    input_type=c.input_type, guess_source=guess_source, spin_path=accepted_spins,
+                    continuation_rows=continuation_rows, rejected_continuation_rows=rejected_continuation_rows,
+                ))
+        end
+        state.current[] = polished.omega
+        _push_accepted!(state, spin, coordinate, polished)
+    else
+        push!(accepted_spins, spin)
+        push!(accepted_coordinates, coordinate)
+        push!(accepted_roots, current)
+        push!(accepted_angular_A, c.previous.angular_A)
     end
-    state.current[] = polished.omega
-    _push_accepted!(state, spin, coordinate, polished)
 
     target_coordinate = selected_coordinate == :nu ? asin(aT) : aT
     sequence_anchor = _spin_sequence_anchor(mode, T)
-    # A two-end anchored seed is polished at the target itself.
-    sequence_target = selected_coordinate == :nu ||
+    # A sequence leg follows guarded steps all the way to its target.
+    sequence_target = c.previous !== nothing || selected_coordinate == :nu ||
         guess_source == :packaged_two_end_anchor ?
         target_coordinate : abs(aT) > sequence_anchor ?
         copysign(sequence_anchor, aT) : aT
@@ -2206,7 +2269,7 @@ function _labeled_track!(state, mode::QNMMode, aT::T, seed_result, c, failed_res
         sequence_target; selected_coordinate, initial_step=c.initial_step,
         minimum_step=c.minimum_step, maximum_step=c.maximum_step,
         continuation_root_tolerance=c.continuation_root_tolerance,
-        polish_options, sequence_segment=segment)
+        polish_options, sequence_segment=segment, resolve_extremal_spacing=c.previous !== nothing)
     state.current[] = accepted_roots[end]
     if !outcome.completed
         classified = _classify_continuation_failure(mode,
@@ -2380,7 +2443,7 @@ function _labeled_gate(state, mode::QNMMode, aT::T, c, seed_result, finalized, f
         continuation_coordinate=selected_coordinate,
         spin_sequence_anchor=_spin_sequence_anchor(mode, T),
         terminal_extrapolation=selected_coordinate == :spin &&
-            guess === nothing &&
+            guess === nothing && c.previous === nothing &&
             abs(aT) > _spin_sequence_anchor(mode, T),
         initial_spin_step=initial_step,
         maximum_spin_step=maximum_step,
@@ -2397,6 +2460,20 @@ function _labeled_gate(state, mode::QNMMode, aT::T, c, seed_result, finalized, f
             NamedTuple[] : final_primary.history,
         guard_rows=guard.history,
     )
+    if c.previous !== nothing && guard.converged
+        sequence_root = accepted_roots[end]
+        discrepancy = abs(guard.omega - sequence_root)
+        scale = max(one(T), abs(sequence_root))
+        allowance = T(32) * sqrt(c.continuation_root_tolerance) * scale
+        if abs(aT) >= T(0.999) && _extremal_zdm_endpoint_scope(mode, sign(aT))
+            gap = sqrt(one(T) - aT^2)
+            allowance = min(allowance, gap / (8 * (one(T) + gap)))
+        end
+        if discrepancy > allowance
+            return failed_result(guard.omega, :continuation_branch_guard,
+                merge(float64_provenance, (; sequence_root, discrepancy, allowance)))
+        end
+    end
     guard_root_equation = _root_equation(guard.evaluation)
     if !guard.converged
         guard_certificate = nothing

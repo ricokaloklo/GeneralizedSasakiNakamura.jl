@@ -150,12 +150,24 @@ a `QNMMode` with `:negative_real` needs a `guess`.
 residual floor close to `|a| = 1`, an uncertain overtone label or an
 unconfirmed root at `|a| = 1`; `stop_reason` gives the reason. A failed result can hold a
 finite `omega`; it is a diagnostic value of the root search (for example the
-last rejected candidate), not a QNM frequency. `qnm_sequence` returns a vector
-of `LeaverResult`s; each accepted root seeds the next spin, and the vector
-stops after the first result that is not `:accepted`, so it can be shorter than
-the list of spins. The mirror branch follows the rule of `qnm`: without a
-`guess`, `qnm_sequence` reflects the ordinary root at its first spin and
-polishes each later spin from the previous mirror root.
+last rejected candidate), not a QNM frequency.
+
+`qnm_sequence` calls `qnm_frequency` at the first spin in the list, using
+the supplied `guess` or the solver's default seed for that spin and mode.
+For a flat `mirror` call without a `guess`, the solver uses the reflection
+of the ordinary partner. Between requested spins, it predicts and polishes
+roots at adaptive intermediate steps and checks their local continuity.
+Internal steps are recorded in `provenance.spin_path` when available.
+The returned vector contains one `LeaverResult` per requested spin through
+the first non-accepted result. With `segment=:auto`, the sequence stays on
+the segment chosen at the first spin and stops if it reaches the gap. At a
+degenerate endpoint, the solver uses a subextremal root or the mode label to
+resume continuation.
+
+**Overtone identity is not guaranteed.** The result depends on the starting
+root and on the local continuation. A nearby overtone can satisfy the root
+and continuity checks, so even a result with `status == :accepted` can
+belong to a different overtone.
 
 ### Overtone labels: `convention`
 
@@ -174,8 +186,7 @@ algebraically special frequency `-2i` (Schwarzschild `n = 8`) splits at
 
 The `:overtone` labels follow the Python [`qnm`](https://github.com/duetosymmetry/qnm)
 package (Stein 2019) and the Cook & Zalutskiy catalogue: overtone `n` is the Kerr
-continuation of the `n`-th Schwarzschild root, the same mode that
-[`qnm_sequence`](@ref) follows from `a = 0`. `8₁` has no Schwarzschild root of
+continuation of the `n`-th Schwarzschild root. `8₁` has no Schwarzschild root of
 its own, so it is not numbered and every higher overtone keeps its
 Schwarzschild number. `:complete_spectrum` numbers every root in order of
 damping, so from `8₁` on its labels are one higher. For example, at `a = 0.68`:

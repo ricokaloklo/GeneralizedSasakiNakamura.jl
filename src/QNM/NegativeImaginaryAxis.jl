@@ -135,9 +135,10 @@ end
 function _continue_with_negative_imaginary_axis_restarts!(state, mode::QNMMode, target::T;
         sequence_segment::Int=0, selected_coordinate::Symbol,
         initial_step::T, minimum_step::T, maximum_step::T,
-        continuation_root_tolerance::T, polish_options) where {T<:AbstractFloat}
+        continuation_root_tolerance::T, polish_options,
+        resolve_extremal_spacing::Bool=false) where {T<:AbstractFloat}
     settings = (; selected_coordinate, initial_step, minimum_step,
-        maximum_step, continuation_root_tolerance, polish_options)
+        maximum_step, continuation_root_tolerance, polish_options, resolve_extremal_spacing)
     outcome = _continue_in_spin!(state, mode, target; settings...)
     while !outcome.completed && sequence_segment > 0
         classified = _classify_continuation_failure(mode, outcome.reason,

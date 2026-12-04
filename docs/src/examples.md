@@ -151,9 +151,9 @@ rstar = rstar_from_r(0.68, r)
 ```
 
 For the frequency alone, `qnm_frequency(a, s, l, m, n)` returns a `LeaverResult`
-(frequency in `.omega`), and `qnm_sequence(spins, s, l, m, n)` follows the mode
-along a list of spins, returning one `LeaverResult` per spin up to and
-including the first root that is not accepted:
+(frequency in `.omega`). The `qnm_sequence(spins, s, l, m, n)` call uses
+local continuation from the first spin, returning one `LeaverResult` per
+spin through the first non-accepted result. Overtone identity is not guaranteed.
 
 ```julia
 root = qnm_frequency(0.68, -2, 2, 2, 0)
