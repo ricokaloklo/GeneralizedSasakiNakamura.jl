@@ -1,142 +1,102 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Examples · GeneralizedSasakiNakamura.jl</title><meta name="title" content="Examples · GeneralizedSasakiNakamura.jl"/><meta property="og:title" content="Examples · GeneralizedSasakiNakamura.jl"/><meta property="twitter:title" content="Examples · GeneralizedSasakiNakamura.jl"/><meta name="description" content="Documentation for GeneralizedSasakiNakamura.jl."/><meta property="og:description" content="Documentation for GeneralizedSasakiNakamura.jl."/><meta property="twitter:description" content="Documentation for GeneralizedSasakiNakamura.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.050/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">GeneralizedSasakiNakamura.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><a class="tocitem" href="../APIs/">APIs</a></li><li class="is-active"><a class="tocitem" href>Examples</a><ul class="internal"><li><a class="tocitem" href="#Example-1:-Solving-and-visualizing-some-Teukolsky-and-GSN-functions"><span>Example 1: Solving and visualizing some Teukolsky and GSN functions</span></a></li><li><a class="tocitem" href="#Example-2:-Plotting-reflectivity-of-black-holes-(in-GSN-formalism)"><span>Example 2: Plotting reflectivity of black holes (in GSN formalism)</span></a></li><li><a class="tocitem" href="#Example-3:-Calculating-the-gravitational-waveform-induced-by-a-particle-falling-radially-into-a-Kerr-black-hole"><span>Example 3: Calculating the gravitational waveform induced by a particle falling radially into a Kerr black hole</span></a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>Examples</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Examples</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/ricokaloklo/GeneralizedSasakiNakamura.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/ricokaloklo/GeneralizedSasakiNakamura.jl/blob/main/docs/src/examples.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Examples"><a class="docs-heading-anchor" href="#Examples">Examples</a><a id="Examples-1"></a><a class="docs-heading-anchor-permalink" href="#Examples" title="Permalink"></a></h1><ul><li><a href="#Examples">Examples</a></li><li class="no-marker"><ul><li><a href="#Example-1:-Solving-and-visualizing-some-Teukolsky-and-GSN-functions">Example 1: Solving and visualizing some Teukolsky and GSN functions</a></li><li><a href="#Example-2:-Plotting-reflectivity-of-black-holes-(in-GSN-formalism)">Example 2: Plotting reflectivity of black holes (in GSN formalism)</a></li><li><a href="#Example-3:-Calculating-the-gravitational-waveform-induced-by-a-particle-falling-radially-into-a-Kerr-black-hole">Example 3: Calculating the gravitational waveform induced by a particle falling radially into a Kerr black hole</a></li></ul></li></ul><h2 id="Example-1:-Solving-and-visualizing-some-Teukolsky-and-GSN-functions"><a class="docs-heading-anchor" href="#Example-1:-Solving-and-visualizing-some-Teukolsky-and-GSN-functions">Example 1: Solving and visualizing some Teukolsky and GSN functions</a><a id="Example-1:-Solving-and-visualizing-some-Teukolsky-and-GSN-functions-1"></a><a class="docs-heading-anchor-permalink" href="#Example-1:-Solving-and-visualizing-some-Teukolsky-and-GSN-functions" title="Permalink"></a></h2><p>In this example, we solve for the Teukolsky and the GSN function with <span>$s = -2, \ell = 2, m = 2, a = 0.7, \omega = 0.25$</span> that satisfy the purely outgoing condition at infinity (i.e. <code>UP</code>).</p><pre><code class="language-julia hljs">using GeneralizedSasakiNakamura
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Examples · GeneralizedSasakiNakamura.jl</title><meta name="title" content="Examples · GeneralizedSasakiNakamura.jl"/><meta property="og:title" content="Examples · GeneralizedSasakiNakamura.jl"/><meta property="twitter:title" content="Examples · GeneralizedSasakiNakamura.jl"/><meta name="description" content="Documentation for GeneralizedSasakiNakamura.jl."/><meta property="og:description" content="Documentation for GeneralizedSasakiNakamura.jl."/><meta property="twitter:description" content="Documentation for GeneralizedSasakiNakamura.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">GeneralizedSasakiNakamura.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li class="is-active"><a class="tocitem" href>Examples</a><ul class="internal"><li><a class="tocitem" href="#Example-1:-ISEM-radial-functions"><span>Example 1: ISEM radial functions</span></a></li><li><a class="tocitem" href="#Example-2:-Kerr-quasinormal-modes"><span>Example 2: Kerr quasinormal modes</span></a></li><li><a class="tocitem" href="#Example-3:-Ratio-of-reflected-to-incident-GSN-amplitudes"><span>Example 3: Ratio of reflected to incident GSN amplitudes</span></a></li><li><a class="tocitem" href="#Example-4:-Waveform-of-a-particle-falling-radially-into-a-Kerr-black-hole"><span>Example 4: Waveform of a particle falling radially into a Kerr black hole</span></a></li></ul></li><li><a class="tocitem" href="../QNM/">Quasinormal modes</a></li><li><a class="tocitem" href="../arbitrary_precision/">Arbitrary precision</a></li><li><a class="tocitem" href="../APIs/">API Reference</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>Examples</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Examples</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/ricokaloklo/GeneralizedSasakiNakamura.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Examples"><a class="docs-heading-anchor" href="#Examples">Examples</a><a id="Examples-1"></a><a class="docs-heading-anchor-permalink" href="#Examples" title="Permalink"></a></h1><ul><li><a href="#Examples">Examples</a></li><li class="no-marker"><ul><li><a href="#Example-1:-ISEM-radial-functions">Example 1: ISEM radial functions</a></li><li><a href="#Example-2:-Kerr-quasinormal-modes">Example 2: Kerr quasinormal modes</a></li><li><a href="#Example-3:-Ratio-of-reflected-to-incident-GSN-amplitudes">Example 3: Ratio of reflected to incident GSN amplitudes</a></li><li><a href="#Example-4:-Waveform-of-a-particle-falling-radially-into-a-Kerr-black-hole">Example 4: Waveform of a particle falling radially into a Kerr black hole</a></li></ul></li></ul><p>Each example links its notebook in <a href="https://github.com/ricokaloklo/GeneralizedSasakiNakamura.jl/tree/main/examples"><code>examples/</code></a>. Add the packages the examples use (Example 4 also uses the standard library <code>Statistics</code>):</p><pre><code class="language-julia hljs">using Pkg
+Pkg.add([&quot;Plots&quot;, &quot;LaTeXStrings&quot;, &quot;SpinWeightedSpheroidalHarmonics&quot;,
+    &quot;DifferentialEquations&quot;, &quot;CubicSplines&quot;, &quot;QuadGK&quot;])</code></pre><h2 id="Example-1:-ISEM-radial-functions"><a class="docs-heading-anchor" href="#Example-1:-ISEM-radial-functions">Example 1: ISEM radial functions</a><a id="Example-1:-ISEM-radial-functions-1"></a><a class="docs-heading-anchor-permalink" href="#Example-1:-ISEM-radial-functions" title="Permalink"></a></h2><p>Notebook: <a href="https://github.com/ricokaloklo/GeneralizedSasakiNakamura.jl/blob/main/examples/GSN-function.ipynb">examples/GSN-function.ipynb</a></p><p>ISEM (iterative series expansion matching) solves the generalized Sasaki-Nakamura (GSN) equation for the GSN function <span>$X$</span> directly. <code>Teukolsky_radial</code> converts that solution into the Teukolsky function <span>$R$</span>, and <code>Y_radial</code> into <span>$Y$</span>, the auxiliary function used by the point-particle convolutions: <span>$Y \propto e^{-i\phi(r)}R/r^2$</span> for <span>$s=-2$</span> with <code>IN</code> and <span>$Y \propto e^{i\phi(r)}\Delta^2R/r^2$</span> for <span>$s=+2$</span> with <code>UP</code> (the only two cases), where <span>$d\phi/dr = K/\Delta$</span>, <span>$K = (r^2+a^2)\omega - am$</span> and <span>$\Delta = r^2 - 2r + a^2$</span>. <code>method = &quot;ISEM&quot;</code> never falls back to another solver. With the default <code>&quot;auto&quot;</code>, <code>GSN_radial</code> and <code>Teukolsky_radial</code> try ISEM first and, if ISEM fails and no <code>xm</code> was given, fall back to the ODE methods silently (the result is marked uncertified, see <code>ISEM.certificate</code>); <code>Y_radial</code> never falls back.</p><pre><code class="language-julia hljs">using GeneralizedSasakiNakamura
 using Plots, LaTeXStrings
 
-# Specify which mode and what boundary condition
-s=-2; l=2; m=2; a=0.7; omega=0.25; bc=UP; # Change to bc=IN to solve for R^in or X^in instead
-# Specify where to match to ansatzes
-rsin=-20; rsout=250;
+s = -2
+l = 2
+m = 2
+a = 0.7
+omega = 0.25
+bc = IN
 
-# NOTE: julia uses &#39;just-ahead-of-time&#39; compilation. Calling this the first time in each session will take some time
-R = Teukolsky_radial(s, l, m, a, omega, bc, rsin, rsout);
+X = GSN_radial(s, l, m, a, omega, bc; method = &quot;ISEM&quot;)
+R = Teukolsky_radial(s, l, m, a, omega, bc; method = &quot;ISEM&quot;)
+Y = Y_radial(s, l, m, a, omega, bc; method = &quot;ISEM&quot;)
 
-# Set up a grid of the tortoise coordinate rs
-rsgrid = collect(-30:1:300); # Does not have to be within [rsin, rsout]
-# Set up a grid of the Boyer-Lindquist r coordinate
-# Convert from rsgrid using r_from_rstar(a, rs)
-rgrid = [r_from_rstar(a, rs) for rs in rsgrid];</code></pre><pre><code class="language-julia hljs"># Visualize the Teukolsky function
+rstar_grid = collect(range(-30, 100; length = 1400))
+r_grid = r_from_rstar.(a, rstar_grid)
 
-# Use the &#39;shortcut&#39; interface to access the function
-plot(rgrid, [real(R(r)) for r in rgrid], label=&quot;real&quot;)
-# Use the full interface to access the function (and its derivative)
-plot!(rgrid, [imag(R.Teukolsky_solution(r)[1]) for r in rgrid], label=&quot;imag&quot;)
-plot!(
-    legendfontsize=14,
-    xguidefontsize=14,
-    yguidefontsize=14,
-    xtickfontsize=14,
-    ytickfontsize=14,
-    foreground_color_legend=nothing,
-    background_color_legend=nothing,
-    legend=:topleft,
-    xlabel=L&quot;r/M&quot;,
-    ylabel=L&quot;R(r)&quot;,
-)
-title!(&quot;$(R.boundary_condition) solution&quot;)</code></pre><p><img src="../R.png" alt="R.png"/></p><pre><code class="language-julia hljs"># Visualize the underlying GSN function
+x_state = X.GSN_solution.(rstar_grid)
+r_state = R.Teukolsky_solution.(r_grid)
+y_state = Y.Y_solution.(r_grid)</code></pre><pre><code class="language-julia hljs">X_values = getindex.(x_state, 1)
+dXdrstar_values = getindex.(x_state, 2)
+R_values = getindex.(r_state, 1)
+Y_values = getindex.(y_state, 1)
 
-# Use the &#39;shortcut&#39; interface to access the function
-plot(rsgrid, [real(R.GSN_solution(rs)) for rs in rsgrid], label=&quot;real&quot;)
-# Use the full interface to access the function (and its derivative)
-plot!(rsgrid, [imag(R.GSN_solution.GSN_solution(rs)[1]) for rs in rsgrid], label=&quot;imag&quot;)
-plot!(
-    legendfontsize=14,
-    xguidefontsize=14,
-    yguidefontsize=14,
-    xtickfontsize=14,
-    ytickfontsize=14,
-    foreground_color_legend=nothing,
-    background_color_legend=nothing,
-    legend=:bottomright,
-    xlabel=L&quot;r_{*}/M&quot;,
-    ylabel=L&quot;X(r_{*})&quot;,
-)
-title!(&quot;$(R.boundary_condition) solution&quot;)</code></pre><p><img src="../X.png" alt="X.png"/></p><pre><code class="language-julia hljs"># Visualize the underlying complex frequency function
-# NOTE: for this one, rstar has to be within [rsin, rsout]
-plot(collect(rsin:0.1:rsout), [real(R.GSN_solution.numerical_Riccati_solution(rs)[2]) for rs in rsin:0.1:rsout], label=&quot;real&quot;)
-# Use the full interface to access the function (and its derivative)
-plot!(collect(rsin:0.1:rsout), [imag(R.GSN_solution.numerical_Riccati_solution(rs)[2]) for rs in rsin:0.1:rsout], label=&quot;imag&quot;)
-plot!(
-    legendfontsize=14,
-    xguidefontsize=14,
-    yguidefontsize=14,
-    xtickfontsize=14,
-    ytickfontsize=14,
-    foreground_color_legend=nothing,
-    background_color_legend=nothing,
-    legend=:bottomright,
-    xlabel=L&quot;r_{*}/M&quot;,
-    ylabel=L&quot;d\Phi(r_{*})/dr_{*}&quot;,
-)
-title!(&quot;$(R.boundary_condition) solution&quot;)</code></pre><p><img src="../dPhidrs.png" alt="dPhidrs.png"/></p><h2 id="Example-2:-Plotting-reflectivity-of-black-holes-(in-GSN-formalism)"><a class="docs-heading-anchor" href="#Example-2:-Plotting-reflectivity-of-black-holes-(in-GSN-formalism)">Example 2: Plotting reflectivity of black holes (in GSN formalism)</a><a id="Example-2:-Plotting-reflectivity-of-black-holes-(in-GSN-formalism)-1"></a><a class="docs-heading-anchor-permalink" href="#Example-2:-Plotting-reflectivity-of-black-holes-(in-GSN-formalism)" title="Permalink"></a></h2><pre><code class="language-julia hljs">using GeneralizedSasakiNakamura
+pX = plot(rstar_grid, [real.(X_values) imag.(X_values)];
+    label = [&quot;real&quot; &quot;imag&quot;], xlabel = L&quot;r_*/M&quot;, ylabel = L&quot;X(r_*)&quot;,
+    title = &quot;GSN function X&quot;)
+pR = plot(r_grid, [real.(R_values) imag.(R_values)];
+    label = [&quot;real&quot; &quot;imag&quot;], xlabel = L&quot;r/M&quot;, ylabel = L&quot;R(r)&quot;,
+    title = &quot;Teukolsky function R&quot;)
+pY = plot(r_grid, [real.(Y_values) imag.(Y_values)];
+    label = [&quot;real&quot; &quot;imag&quot;], xlabel = L&quot;r/M&quot;, ylabel = L&quot;Y(r)&quot;,
+    title = &quot;Auxiliary function Y&quot;)
+
+plot(pX, pR, pY; layout = (3, 1), size = (900, 960))</code></pre><p><code>X(rstar)</code> evaluates <span>$X$</span> at the tortoise coordinate <span>$r_*$</span>; <code>R(r)</code> and <code>Y(r)</code> take the Boyer-Lindquist radius <span>$r$</span>. The fields <code>X.GSN_solution</code>, <code>R.Teukolsky_solution</code> and <code>Y.Y_solution</code> used above return tuples that start with the value and its derivative in the same coordinate, so <span>$dX/dr_*$</span> comes with no extra work:</p><pre><code class="language-julia hljs">plot(rstar_grid, [real.(dXdrstar_values) imag.(dXdrstar_values)];
+    label = [&quot;real&quot; &quot;imag&quot;], xlabel = L&quot;r_*/M&quot;, ylabel = L&quot;dX/dr_*&quot;,
+    title = &quot;dX/dr_*, returned together with X&quot;)</code></pre><h2 id="Example-2:-Kerr-quasinormal-modes"><a class="docs-heading-anchor" href="#Example-2:-Kerr-quasinormal-modes">Example 2: Kerr quasinormal modes</a><a id="Example-2:-Kerr-quasinormal-modes-1"></a><a class="docs-heading-anchor-permalink" href="#Example-2:-Kerr-quasinormal-modes" title="Permalink"></a></h2><p>Notebook: <a href="https://github.com/ricokaloklo/GeneralizedSasakiNakamura.jl/blob/main/examples/qnm-interface.ipynb">examples/qnm-interface.ipynb</a></p><p><code>qnm(a, s, l, m, n)</code> computes one QNM (units <span>$G=c=M=1$</span>): its frequency, GSN amplitudes and excitation factor. It returns the <code>ordinary</code> mode (<span>$\operatorname{Re}\omega &gt; 0$</span>); <code>qnm(a, s, l, m, n, mirror)</code> returns the <code>mirror</code> mode (<span>$\operatorname{Re}\omega &lt; 0$</span>).</p><pre><code class="language-julia hljs">using GeneralizedSasakiNakamura
+
+ordinary_mode = qnm(0.68, -2, 2, 2, 0)</code></pre><pre><code class="language-text hljs">QuasiNormalMode(
+    parameters = (a = 0.68, s = -2, l = 2, m = 2, n = 0)
+    omega = 0.52397510429008398 - 0.081512623631199516im
+    lambda = 1.6550030612535795 + 0.36026776076186151im
+    incidence_amplitude = -2.6963289242556499e-16 + 4.4112886181938795e-15im
+    reflection_amplitude = -0.80073261705110921 + 0.02913627680708113im
+    incidence_derivative = -2.1438079329341213 + 6.7875557748639803im
+    excitation_factor = 0.019833940790170371 + 0.10427056860707482im
+    status = accepted
+    formalism = GSN)</code></pre><p>This <code>QNMResult</code> (displayed as <code>QuasiNormalMode</code>) passed every accuracy check. Otherwise its <code>status</code> is <code>:estimated</code> or <code>:failed</code>, and <code>error</code> gives the estimated relative error; a zero-damping mode at <span>$a = \pm 1$</span> gives a <code>QNMExtremal</code> without amplitudes. Check <code>.status</code> before using the values. The fields are</p><pre><code class="language-julia hljs">ordinary_mode.omega                  # QNM frequency ω
+ordinary_mode.lambda                 # separation constant λ of the radial Teukolsky equation
+ordinary_mode.incidence_amplitude    # A^{GSN,inc}, which vanishes at a QNM
+ordinary_mode.reflection_amplitude   # A^{GSN,ref}
+ordinary_mode.incidence_derivative   # α = dA^{GSN,inc}/dω at the QNM frequency
+ordinary_mode.excitation_factor      # A^{GSN,ref}/(2ωα)</code></pre><p>where <span>$A^{{\rm GSN},{\rm inc}}$</span> and <span>$A^{{\rm GSN},{\rm ref}}$</span> are the incidence and reflection amplitudes of the <code>IN</code> GSN solution with unit transmission amplitude.</p><p><code>qnm</code> also returns the radial solutions at the QNM frequency: <code>X</code> and <code>R</code> are the <code>IN</code> solutions with unit GSN and unit Teukolsky transmission amplitude, and <code>Y</code> is the <code>IN</code> solution for <span>$s=-2$</span> (the <code>UP</code> solution for <span>$s=+2$</span>, <code>missing</code> otherwise). <code>X</code> takes <span>$r_*$</span>, while <code>Y</code> and <code>R</code> take <span>$r$</span>:</p><pre><code class="language-julia hljs">detailed = qnm(0.68, -2, 2, 2, 0)
+r = 10.0
+rstar = rstar_from_r(0.68, r)
+
+(X = detailed.X(rstar), Y = detailed.Y(r), R = detailed.R(r))</code></pre><pre><code class="language-text hljs">(X = -1.0392692738424993 - 1.6891143363807735im, Y = 0.6028384381375009 + 0.14047607467470857im, R = 992.3634889462411 - 381.00316036321533im)</code></pre><p>For the frequency alone, <code>qnm_frequency(a, s, l, m, n)</code> returns a <code>LeaverResult</code> (frequency in <code>.omega</code>). The <code>qnm_sequence(spins, s, l, m, n)</code> call uses local continuation from the first spin, returning one <code>LeaverResult</code> per spin through the first non-accepted result. Overtone identity is not guaranteed.</p><pre><code class="language-julia hljs">root = qnm_frequency(0.68, -2, 2, 2, 0)
+roots = qnm_sequence([0.0, 0.3, 0.68], -2, 2, 2, 0)
+
+(root.omega, [r.omega for r in roots])</code></pre><pre><code class="language-text hljs">(0.523975104290084 - 0.08151262363119952im, ComplexF64[0.3736716844180418 - 0.08896231568893566im, 0.41952668176385144 - 0.08772927189431194im, 0.523975104290084 - 0.08151262363119957im])</code></pre><p>Two keywords matter for some high overtones (full rules in <a href="../QNM/#Quasinormal-modes">Quasinormal modes</a>). For <span>$s=-2$</span>, <span>$\ell=2$</span>, <span>$|m|=2$</span> co-rotating modes (<span>$am&gt;0$</span> for <code>ordinary</code>, <span>$am&lt;0$</span> for <code>mirror</code>), the Schwarzschild root <span>$-2i$</span> splits at <span>$a\neq0$</span> into Cook &amp; Zalutskiy&#39;s <span>$8_0$</span> (less damped) and <span>$8_1$</span>: the default <code>convention = :overtone</code> returns <span>$8_0$</span> for <code>n = 8</code> and has no label for <span>$8_1$</span>, which <code>convention = :complete_spectrum</code> returns for <code>n = 9</code>. The <span>$s=-2$</span>, <span>$\ell=2$</span>, <span>$m=0$</span>, <code>n = 10</code> sequence ends on the negative imaginary axis near <span>$a\approx0.39$</span> and reappears at larger spin (<span>$10_1$</span>). Beyond its end the default <code>segment = 0</code> fails, and <code>segment = 1</code> returns the reappearing piece:</p><pre><code class="language-julia hljs">(n8 = qnm_frequency(0.68, -2, 2, 2, 8).omega,
+ n8_1 = qnm_frequency(0.68, -2, 2, 2, 9; convention=:complete_spectrum).omega)
+
+(segment0 = qnm_frequency(0.5, -2, 2, 0, 10).stop_reason,
+ segment1 = qnm_frequency(0.5, -2, 2, 0, 10; segment=1).omega)</code></pre><pre><code class="language-text hljs">(n8 = 0.410769950743262 - 1.5086151268999994im, n8_1 = 0.4091276402272317 - 1.712771299136728im)
+(segment0 = :negative_imaginary_axis_endpoint, segment1 = 0.05104369416307723 - 2.5823555488023113im)</code></pre><h2 id="Example-3:-Ratio-of-reflected-to-incident-GSN-amplitudes"><a class="docs-heading-anchor" href="#Example-3:-Ratio-of-reflected-to-incident-GSN-amplitudes">Example 3: Ratio of reflected to incident GSN amplitudes</a><a id="Example-3:-Ratio-of-reflected-to-incident-GSN-amplitudes-1"></a><a class="docs-heading-anchor-permalink" href="#Example-3:-Ratio-of-reflected-to-incident-GSN-amplitudes" title="Permalink"></a></h2><p>Notebook: <a href="https://github.com/ricokaloklo/GeneralizedSasakiNakamura.jl/blob/main/examples/plot-reflectivity.ipynb">examples/plot-reflectivity.ipynb</a></p><p>For each frequency we solve for the <code>IN</code> GSN function. At infinity <span>$X^{\rm in} \to A^{{\rm GSN},{\rm inc}} e^{-i\omega r_*} + A^{{\rm GSN},{\rm ref}} e^{+i\omega r_*}$</span>, and we plot <span>$|A^{{\rm GSN},{\rm ref}}/A^{{\rm GSN},{\rm inc}}|$</span> (<code>reflection_amplitude/incidence_amplitude</code>). This ratio depends on how the GSN function is defined and is not the energy reflectivity of the black hole. At <span>$a = 0$</span> the curves for <span>$s$</span> and <span>$-s$</span> coincide, so only <span>$s = -2, -1, 0$</span> are computed. At <span>$a = 0.7$</span> they differ: the ratio rises above 1 at low frequency for <span>$s = 1, 2$</span> and stays below 1 for <span>$s = -1, -2$</span>. This does not mark superradiance, which occurs for every <span>$s$</span> at <span>$\omega &lt; m\Omega_H \approx 0.41$</span>.</p><pre><code class="language-julia hljs">using GeneralizedSasakiNakamura
 using Plots, LaTeXStrings
 
-sarr = [-2, -1, 0, 1, 2];
-l=2;m=2;a=0.0;
-reflectivity_from_inf_nonrotating = Dict()
-omegas = collect(0.01:0.01:2.0);
+function reflectivity_curve(s, l, m, a, omegas)
+    return [begin
+        Xin = GSN_radial(s, l, m, a, omega, IN; method = &quot;ISEM&quot;)
+        Xin.reflection_amplitude / Xin.incidence_amplitude
+    end for omega in omegas]
+end
 
-for s in sarr
-    reflectivity_from_inf_nonrotating[s] = []
-    for omg in omegas
-        Xin = GSN_radial(s, l, m, a, omg, IN, -20, 250)
-        append!(reflectivity_from_inf_nonrotating[s], Xin.reflection_amplitude/Xin.incidence_amplitude)
-    end
-end</code></pre><pre><code class="language-julia hljs">plot(omegas, abs.(reflectivity_from_inf_nonrotating[-2]), linewidth=2, color=theme_palette(:auto)[1], label=L&quot;s = \pm 2&quot;)
-plot!(omegas, abs.(reflectivity_from_inf_nonrotating[-1]), linewidth=2, color=theme_palette(:auto)[2], label=L&quot;s = \pm 1&quot;)
-plot!(omegas, abs.(reflectivity_from_inf_nonrotating[0]), linewidth=2, color=theme_palette(:auto)[3], label=L&quot;s = 0&quot;)
-plot!(
-    legendfontsize=14,
-    xguidefontsize=14,
-    yguidefontsize=14,
-    xtickfontsize=14,
-    ytickfontsize=14,
-    foreground_color_legend=nothing,
-    background_color_legend=nothing,
-    legend=:bottomright,
-    formatter=:latex,
-    xlabel=L&quot;M\omega&quot;,
-    ylabel=L&quot;| \hat{B}^{\mathrm{ref}}_{\mathrm{SN}}/\hat{B}^{\mathrm{inc}}_{\mathrm{SN}} |&quot;,
-    left_margin = 2Plots.mm,
-    right_margin = 3Plots.mm,
-)
-title!(L&quot;a/M = 0&quot;)</code></pre><p><img src="../reflectivity-aOverM_0.png" alt="reflectivity-aOverM_0.png"/></p><pre><code class="language-julia hljs">sarr = [-2, -1, 0, 1, 2];
-l=2;m=2;a=0.7;
-reflectivity_from_inf_rotating = Dict()
-omegas = collect(0.01:0.01:2.0);
+l = 2
+m = 2
+omegas = collect(range(0.02, 2.0; length = 100))</code></pre><pre><code class="language-julia hljs">nonrotating = Dict(s =&gt; reflectivity_curve(s, l, m, 0.0, omegas) for s in (-2, -1, 0))
 
-for s in sarr
-    reflectivity_from_inf_rotating[s] = []
-    for omg in omegas
-        Xin = GSN_radial(s, l, m, a, omg, IN, -20, 250)
-        append!(reflectivity_from_inf_rotating[s], Xin.reflection_amplitude/Xin.incidence_amplitude)
-    end
-end</code></pre><pre><code class="language-julia hljs">plot(omegas, abs.(reflectivity_from_inf_rotating[-2]), linewidth=2, color=theme_palette(:auto)[1], label=L&quot;s = -2&quot;)
-plot!(omegas, abs.(reflectivity_from_inf_rotating[-1]), linewidth=2, color=theme_palette(:auto)[2], label=L&quot;s = -1&quot;)
-plot!(omegas, abs.(reflectivity_from_inf_rotating[0]), linewidth=2, color=theme_palette(:auto)[3], label=L&quot;s = 0&quot;)
-plot!(omegas, abs.(reflectivity_from_inf_rotating[1]), linewidth=2, color=theme_palette(:auto)[4], label=L&quot;s = 1&quot;)
-plot!(omegas, abs.(reflectivity_from_inf_rotating[2]), linewidth=2, color=theme_palette(:auto)[5], label=L&quot;s = 2&quot;)
-plot!(
-    legendfontsize=14,
-    xguidefontsize=14,
-    yguidefontsize=14,
-    xtickfontsize=14,
-    ytickfontsize=14,
-    foreground_color_legend=nothing,
-    background_color_legend=nothing,
-    legend=:bottomright,
-    formatter=:latex,
-    xlabel=L&quot;M\omega&quot;,
-    ylabel=L&quot;| \hat{B}^{\mathrm{ref}}_{\mathrm{SN}}/\hat{B}^{\mathrm{inc}}_{\mathrm{SN}} |&quot;,
-    left_margin = 2Plots.mm,
-    right_margin = 3Plots.mm,
-)
-title!(L&quot;a/M = 0.7&quot;)</code></pre><p><img src="../reflectivity-aOverM_0p7.png" alt="reflectivity-aOverM_0p7.png"/></p><h2 id="Example-3:-Calculating-the-gravitational-waveform-induced-by-a-particle-falling-radially-into-a-Kerr-black-hole"><a class="docs-heading-anchor" href="#Example-3:-Calculating-the-gravitational-waveform-induced-by-a-particle-falling-radially-into-a-Kerr-black-hole">Example 3: Calculating the gravitational waveform induced by a particle falling radially into a Kerr black hole</a><a id="Example-3:-Calculating-the-gravitational-waveform-induced-by-a-particle-falling-radially-into-a-Kerr-black-hole-1"></a><a class="docs-heading-anchor-permalink" href="#Example-3:-Calculating-the-gravitational-waveform-induced-by-a-particle-falling-radially-into-a-Kerr-black-hole" title="Permalink"></a></h2><p>Here, we show an example of our code implementation in calculating the gravitational waveform induced by a particle falling radially into a Kerr black hole along its spin axis (i.e. <span>$\theta=0$</span> or <span>$z$</span>-axis). The particle has zero initial velocity at infinity, which we refer to as rest limit in the paper. It also means the orbital energy per mass is <span>$\mathcal{E}=1$</span>.</p><pre><code class="language-julia hljs">using GeneralizedSasakiNakamura
+plot(omegas, abs.(nonrotating[-2]); linewidth = 2, label = L&quot;s = \pm 2&quot;)
+plot!(omegas, abs.(nonrotating[-1]); linewidth = 2, label = L&quot;s = \pm 1&quot;)
+plot!(omegas, abs.(nonrotating[0]); linewidth = 2, label = L&quot;s = 0&quot;)
+plot!(; xlabel = L&quot;M\omega&quot;, ylabel = L&quot;|A^{\mathrm{GSN,ref}}/A^{\mathrm{GSN,inc}}|&quot;,
+    title = L&quot;a/M=0&quot;, legend = :bottomright)</code></pre><p><img src="../reflectivity-aOverM_0.png" alt="reflectivity-aOverM_0.png"/></p><pre><code class="language-julia hljs">rotating = Dict(s =&gt; reflectivity_curve(s, l, m, 0.7, omegas) for s in -2:2)
+
+plot(omegas, abs.(rotating[-2]); linewidth = 2, label = L&quot;s = -2&quot;)
+for s in -1:2
+    plot!(omegas, abs.(rotating[s]); linewidth = 2, label = latexstring(&quot;s = $s&quot;))
+end
+plot!(; xlabel = L&quot;M\omega&quot;, ylabel = L&quot;|A^{\mathrm{GSN,ref}}/A^{\mathrm{GSN,inc}}|&quot;,
+    title = L&quot;a/M=0.7&quot;, legend = :bottomright)</code></pre><p><img src="../reflectivity-aOverM_0p7.png" alt="reflectivity-aOverM_0p7.png"/></p><h2 id="Example-4:-Waveform-of-a-particle-falling-radially-into-a-Kerr-black-hole"><a class="docs-heading-anchor" href="#Example-4:-Waveform-of-a-particle-falling-radially-into-a-Kerr-black-hole">Example 4: Waveform of a particle falling radially into a Kerr black hole</a><a id="Example-4:-Waveform-of-a-particle-falling-radially-into-a-Kerr-black-hole-1"></a><a class="docs-heading-anchor-permalink" href="#Example-4:-Waveform-of-a-particle-falling-radially-into-a-Kerr-black-hole" title="Permalink"></a></h2><p>Notebook: <a href="https://github.com/ricokaloklo/GeneralizedSasakiNakamura.jl/blob/main/examples/radialinfall-infinity.ipynb">examples/radialinfall-infinity.ipynb</a></p><p>This example follows Yin, Lo &amp; Chen, Phys. Rev. D 113, 124007 (2026), <a href="https://arxiv.org/abs/2511.08673">arXiv:2511.08673</a>; figure numbers refer to the arXiv version. A particle starts from rest at infinity (the paper&#39;s rest limit, orbital energy per unit mass <span>$\mathcal{E}=1$</span>) and falls along the spin axis (<span>$\theta=0$</span>) of a Kerr black hole; we compute the gravitational waveform.</p><p>The package&#39;s point-particle functions (<code>Teukolsky_pointparticle_mode</code>, <code>GSN_pointparticle_mode</code>, <code>Teukolsky_pointparticle_flux</code>) take bound orbits specified by <span>$(a, p, e, x)$</span>. This plunge is not one, so we build the source and the convolution integral by hand and use the package for the homogeneous GSN solution (<code>GSN_radial</code>) and <code>r_from_rstar</code>.</p><p>Notation (<span>$G=c=M=1$</span>): <span>$\Delta=r^2-2r+a^2$</span>, <span>$\Sigma=r^2+a^2\cos^2\theta$</span>, <span>$\rho=-1/(r-ia\cos\theta)$</span>, <span>$S={}_{-2}S_{\ell 0}^{a\omega}(\theta)$</span> is the spin-weighted spheroidal harmonic, and <span>$\mathscr{L}_n^\dagger=\partial_\theta+a\omega\sin\theta+n\cot\theta$</span> (for <span>$m=0$</span>). <span>$\mu$</span> is the mass of the particle, and <span>$(u,\theta,\varphi)$</span> are the retarded time <span>$u=t-r_*$</span> and the angles of the observer. <span>$X^\infty_{\ell m\omega}$</span> is the coefficient of <span>$e^{i\omega r_*}$</span> as <span>$r_*\to\infty$</span> of the <span>$s=-2$</span> GSN function sourced by the particle, per unit <span>$\mu$</span>; the Teukolsky amplitude there is <span>$-4\omega^2/c_0$</span> times <span>$X^\infty_{\ell m\omega}$</span>, where <span>$c_0=\lambda(\lambda+2)-12i\omega-12a\omega(a\omega-m)$</span> and <span>$\lambda$</span> is the separation constant of the radial Teukolsky equation. <span>$\xi(r)$</span> and <span>$\mathscr{A}$</span> are defined in the paper for general orbits.</p><pre><code class="language-julia hljs">using GeneralizedSasakiNakamura
 using SpinWeightedSpheroidalHarmonics
 using DifferentialEquations
 using Statistics
 using CubicSplines
 using QuadGK
-using Plots, LaTeXStrings</code></pre><p>Construct the source term </p><p class="math-container">\[\mathcal{W}_{nn}=f_0(r)e^{i\chi(r)}+\int_{r}^\infty f_1(r_1)e^{i\chi(r_1)}d r_1+\int_r^\infty dr_1\int_{r_1}^\infty f_2(r_2)e^{i\chi(r_2)}dr_2,\]</p><p>where</p><p class="math-container">\[f_0(r)=\frac{\mathscr{A}}{\omega^2}w_{nn}^{(0)}(r),\]</p><p class="math-container">\[f_1(r)=\frac{\mathscr{A}}{\omega^2}\left[{w_{nn}^{(0)}}&#39;(r)+i\xi(r)w_{nn}^{(0)}(r)+w_{nn}^{(1)}(r)\right],\]</p><p class="math-container">\[f_2(r)=\frac{\mathscr{A}}{\omega^2}\left[{w_{nn}^{(1)}}&#39;(r)+i\xi(r)w_{nn}^{(1)}(r)\right],\]</p><p class="math-container">\[\chi(r)=\omega \left[t(r)+r_*(r)\right],\]</p><p>with</p><p class="math-container">\[w_{nn}^{(0)}(r)=\frac{1}{2}r^2\rho\bar{\rho}^2u^r \mathscr{L}_1^\dagger\left[\rho^{-4}\mathscr{L}_2^\dagger\left(\rho^3S\right)\right],\]</p><p class="math-container">\[w_{nn}^{(1)}(r)=w_{nn}^{(0)}(r)\left(\frac{\mathcal{N}}{u^r}\right)&#39;\frac{u^r}{\mathcal{N}}+{w_{nn}^{(0)}}&#39;(r)+i\xi(r)w_{nn}^{(0)}(r).\]</p><p>In our case <span>$\xi(r)\equiv 0$</span>, <span>$\mathscr{A}=-1$</span> and </p><p class="math-container">\[u^t=\frac{r^2+a^2}{\Delta^2},\]</p><p class="math-container">\[u^r=-\sqrt{\frac{2r}{r^2+a^2}},\]</p><p class="math-container">\[\mathcal{N}=u^t+\frac{\Sigma}{\Delta}u^r=\frac{r^2+a^2}{\Delta}\left(1-\sqrt{\frac{2r}{r^2+a^2}}\right).\]</p><p>One can see that <span>$\mathcal{N}(r\to r_+)$</span> is non-vanishing but hard to compute directly because both the denominator and the term in the bracket are zero in the limit. We also need its first- and second-order derivatives with respect to <span>$r$</span>. So we expand them into series of <span>$x=r-r_+$</span> when <span>$r_*\to-\infty$</span>, namely</p><p class="math-container">\[\mathcal{N}(r\to r_+)=n^0_0+n^0_1x+n^0_2x^2+\dots,\]</p><p class="math-container">\[\mathcal{N}&#39;(r\to r_+)=n^1_0+n^1_1x+n^1_2x^2+\dots,\]</p><p class="math-container">\[\mathcal{N}&#39;&#39;(r\to r_+)=n^2_0+n^2_1x+n^2_2x^2+\dots.\]</p><p>If <span>$x&lt;3\times10^{-3}$</span>, we can reach the <span>$10^{-12}$</span> relative tolerance by truncating at <span>$n_5^{0,1,2}$</span>.</p><pre><code class="language-julia hljs">function N_expansions(r, a)
+using Plots, LaTeXStrings</code></pre><p>Construct the source term </p><p class="math-container">\[\mathcal{W}_{nn}=f_0(r)e^{i\chi(r)}+\int_{r}^\infty f_1(r_1)e^{i\chi(r_1)}d r_1+\int_r^\infty dr_1\int_{r_1}^\infty f_2(r_2)e^{i\chi(r_2)}dr_2,\]</p><p>where</p><p class="math-container">\[f_0(r)=\frac{\mathscr{A}}{\omega^2}w_{nn}^{(0)}(r),\]</p><p class="math-container">\[f_1(r)=\frac{\mathscr{A}}{\omega^2}\left[{w_{nn}^{(0)}}&#39;(r)+i\xi(r)w_{nn}^{(0)}(r)+w_{nn}^{(1)}(r)\right],\]</p><p class="math-container">\[f_2(r)=\frac{\mathscr{A}}{\omega^2}\left[{w_{nn}^{(1)}}&#39;(r)+i\xi(r)w_{nn}^{(1)}(r)\right],\]</p><p class="math-container">\[\chi(r)=\omega \left[t(r)+r_*(r)\right],\]</p><p>with</p><p class="math-container">\[w_{nn}^{(0)}(r)=\frac{1}{2}r^2\rho\bar{\rho}^2u^r \mathscr{L}_1^\dagger\left[\rho^{-4}\mathscr{L}_2^\dagger\left(\rho^3S\right)\right],\]</p><p class="math-container">\[w_{nn}^{(1)}(r)=w_{nn}^{(0)}(r)\left(\frac{\mathcal{N}}{u^r}\right)&#39;\frac{u^r}{\mathcal{N}}+{w_{nn}^{(0)}}&#39;(r)+i\xi(r)w_{nn}^{(0)}(r).\]</p><p>In our case <span>$\xi(r)\equiv 0$</span>, <span>$\mathscr{A}=-1$</span> and </p><p class="math-container">\[u^t=\frac{r^2+a^2}{\Delta},\]</p><p class="math-container">\[u^r=-\sqrt{\frac{2r}{r^2+a^2}},\]</p><p class="math-container">\[\mathcal{N}=u^t+\frac{\Sigma}{\Delta}u^r=\frac{r^2+a^2}{\Delta}\left(1-\sqrt{\frac{2r}{r^2+a^2}}\right).\]</p><p>Both <span>$\Delta$</span> and the bracket vanish at <span>$r_+$</span>, but with <span>$q=\sqrt{2r/(r^2+a^2)}$</span> one has <span>$\Delta=(r^2+a^2)(1-q^2)$</span>, so <span>$\mathcal{N}=1/(1+q)$</span>, which is regular, with <span>$\mathcal{N}(r_+)=1/2$</span>. <code>N_expansions</code> below returns <span>$\mathcal{N}$</span>, <span>$\mathcal{N}&#39;$</span> and <span>$\mathcal{N}&#39;&#39;$</span> from this closed form, except near the horizon, <span>$x=r-r_+&lt;3\times10^{-3}$</span>, where it uses their series in <span>$x$</span> up to <span>$x^5$</span> (relative accuracy <span>$10^{-12}$</span>):</p><p class="math-container">\[\mathcal{N}(r\to r_+)=n^0_0+n^0_1x+n^0_2x^2+\dots,\]</p><p class="math-container">\[\mathcal{N}&#39;(r\to r_+)=n^1_0+n^1_1x+n^1_2x^2+\dots,\]</p><p class="math-container">\[\mathcal{N}&#39;&#39;(r\to r_+)=n^2_0+n^2_1x+n^2_2x^2+\dots.\]</p><pre><code class="language-julia hljs">function N_expansions(r, a)
     rp = 1 + sqrt(1 - a^2)
     x = r - rp
     # We find it more convenient to work with ν = arcsin(a)
@@ -184,7 +144,7 @@ using Plots, LaTeXStrings</code></pre><p>Construct the source term </p><p class=
             * sqrt(r * (a^2 + r^2))))) / (4 * (r * (a^2 + r^2))^(3/2) * (sqrt(2) * r + sqrt(r * (a^2 + r^2)))^3)
     end
     return N, Np, Npp
-end</code></pre><p>We define </p><p class="math-container">\[P = \frac{1}{2}r^2\rho\bar{\rho}^2=-\frac{r^2}{2(r-ia)(r+ia)^2},\]</p><p class="math-container">\[Q = \mathscr{L}_1^\dagger\left[\rho^{-4}\mathscr{L}_2^\dagger\left(\rho^3S\right)\right] = 4(ia-r)\left.\frac{\partial^2{}_{-2}S_{\ell 0}^{a\omega}(\theta)}{\partial\theta^2}\right|_{\theta=0},\]</p><p class="math-container">\[U = u^r.\]</p><p>The components in <span>$f_{0,1,2}$</span> will be</p><p class="math-container">\[w_{nn}^{(0)} = PUQ,\]</p><p class="math-container">\[{w_{nn}^{(0)}}&#39; = P&#39;UQ+PU&#39;Q+PUQ&#39;,\]</p><p class="math-container">\[{w_{nn}^{(0)}}&#39;&#39;=P&#39;&#39;UQ+PU&#39;&#39;Q+PUQ&#39;&#39;+2P&#39;U&#39;Q+2P&#39;UQ&#39;+2PU&#39;Q&#39;,\]</p><p class="math-container">\[{w_{nn}^{(1)}} = w_{nn}^{(0)}\left(\frac{\mathcal{N}&#39;}{\mathcal{N}}-\frac{U&#39;}{U}\right)+{w_{nn}^{(0)}}&#39;,\]</p><p class="math-container">\[{w_{nn}^{(1)}}&#39; = {w_{nn}^{(0)}}&#39;(\frac{\mathcal{N}&#39;}{\mathcal{N}}-\frac{U&#39;}{U})+{w_{nn}^{(0)}}\left[\frac{\mathcal{N}&#39;&#39;}{\mathcal{N}}-\left(\frac{\mathcal{N}&#39;}{\mathcal{N}}\right)^2-\frac{U&#39;&#39;}{U}+\left(\frac{U&#39;}{U}\right)^2\right]+{w_{nn}^{(0)}}&#39;&#39;.\]</p><p>Numerically, we give <span>$f_{0,1,2}$</span> as functions of <span>$r$</span></p><pre><code class="language-julia hljs">function f_terms(a, ω, S2)
+end</code></pre><p>We define </p><p class="math-container">\[P = \frac{1}{2}r^2\rho\bar{\rho}^2=-\frac{r^2}{2(r-ia)(r+ia)^2},\]</p><p class="math-container">\[Q = \mathscr{L}_1^\dagger\left[\rho^{-4}\mathscr{L}_2^\dagger\left(\rho^3S\right)\right] = 4(ia-r)\left.\frac{\partial^2{}_{-2}S_{\ell 0}^{a\omega}(\theta)}{\partial\theta^2}\right|_{\theta=0},\]</p><p class="math-container">\[U = u^r.\]</p><p>The components in <span>$f_{0,1,2}$</span> will be</p><p class="math-container">\[w_{nn}^{(0)} = PUQ,\]</p><p class="math-container">\[{w_{nn}^{(0)}}&#39; = P&#39;UQ+PU&#39;Q+PUQ&#39;,\]</p><p class="math-container">\[{w_{nn}^{(0)}}&#39;&#39;=P&#39;&#39;UQ+PU&#39;&#39;Q+PUQ&#39;&#39;+2P&#39;U&#39;Q+2P&#39;UQ&#39;+2PU&#39;Q&#39;,\]</p><p class="math-container">\[{w_{nn}^{(1)}} = w_{nn}^{(0)}\left(\frac{\mathcal{N}&#39;}{\mathcal{N}}-\frac{U&#39;}{U}\right)+{w_{nn}^{(0)}}&#39;,\]</p><p class="math-container">\[{w_{nn}^{(1)}}&#39; = {w_{nn}^{(0)}}&#39;(\frac{\mathcal{N}&#39;}{\mathcal{N}}-\frac{U&#39;}{U})+{w_{nn}^{(0)}}\left[\frac{\mathcal{N}&#39;&#39;}{\mathcal{N}}-\left(\frac{\mathcal{N}&#39;}{\mathcal{N}}\right)^2-\frac{U&#39;&#39;}{U}+\left(\frac{U&#39;}{U}\right)^2\right]+{w_{nn}^{(0)}}&#39;&#39;.\]</p><p><code>f_terms</code> gives <span>$f_{0,1,2}$</span> as functions of <span>$r$</span>:</p><pre><code class="language-julia hljs">function f_terms(a, ω, S2)
     function f_r(r)
         N, Np, Npp = N_expansions(r, a)
 
@@ -213,7 +173,7 @@ end</code></pre><p>We define </p><p class="math-container">\[P = \frac{1}{2}r^2\
         return f0, f1, f2
     end
     return f_r
-end</code></pre><p>One can reproduce Figure 4(a) of our paper by</p><pre><code class="language-julia hljs">rs_values = range(-100, 1000, 1000)
+end</code></pre><p>The code below reproduces Figure 5(a). Since <span>$f_{0,1,2}$</span> are proportional to <span>$S&#39;&#39;(0)$</span> (<code>S2</code>), it sets <code>S2 = 1</code> to show their dependence on <span>$r$</span>.</p><pre><code class="language-julia hljs">rs_values = range(-100, 1000, 1000)
 a = 0.9
 ω = 0.5
 S2 = 1
@@ -230,6 +190,7 @@ r_to_minus_three = [5*r^(-3.0) for r in r_benchmark]
 f_terms_rest = plot(r_values,
     f0_values,
     xlabel = L&quot;r/M&quot;,
+    ylabel = L&quot;|f_i(r)|&quot;,
     label = L&quot;f_0&quot;,
     legendfont = font(12,&quot;Computer Modern&quot;),
     legendfontsize=14,
@@ -348,7 +309,7 @@ plot!(r_benchmark,
     left_margin = 2Plots.mm,
     right_margin = 3Plots.mm,
     linestyle =:dot,
-    ylim = (4e-9, 50))</code></pre><p><img src="../f_terms_scaling.png" alt="f_terms_scaling.png"/></p><p>The phase term </p><p class="math-container">\[t(r_*)=\int_{r_*^{\rm in}}^{r_*}\frac{d t}{d r} \frac{d r}{d \tilde{r}_*} d \tilde{r}_*=\int_{r_*^{\rm in}}^{r_*}\frac{u^t}{u^r} \frac{\Delta}{r^2+a^2} d \tilde{r}_* = \int_{r_*^{\rm in}}^{r_*}\frac{1}{u^r} d \tilde{r}_*\]</p><p>can be solved numerically from some initial value <span>$t(r_*^{\rm in})= - r_*^{\rm in}$</span> outwards to make sure <span>$v(r_*^{\rm in})=t(r_*^{\rm in})+r_*^{\rm in}=0$</span>.</p><pre><code class="language-julia hljs">function t_of_rs(rs_out, a)
+    ylim = (4e-9, 50))</code></pre><p><img src="../f_terms_scaling.png" alt="f_terms_scaling.png"/></p><p>For the phase <span>$\chi$</span>, <code>t_of_rs</code> integrates</p><p class="math-container">\[\frac{dt}{dr_*}=\frac{dt}{dr}\frac{dr}{dr_*}=\frac{u^t}{u^r}\frac{\Delta}{r^2+a^2}=\frac{1}{u^r}\]</p><p>outwards from <span>$r_*^0=\min(-100,\,50\log_{10}(1-a))$</span>, starting from <span>$t(r_*^0)=-r_*^0$</span> so that <span>$v=t+r_*$</span> vanishes there.</p><pre><code class="language-julia hljs">function t_of_rs(rs_out, a)
     function f!(du, u, p, rs)
         r = r_from_rstar(a, rs)
         ur = -((sqrt(2) * r)/sqrt(r * (a^2 + r^2)))
@@ -381,7 +342,7 @@ plot(rs_values,
     formatter=:latex,
     linewidth=2.0,
     left_margin = 2Plots.mm,
-    right_margin = 3Plots.mm)</code></pre><p><img src="../v_of_rs.png" alt="v_of_rs.png"/></p><p>We precompue the integrals in <span>$\mathcal{W}_{nn}$</span> as ODE solving problems. The truncation of the integral <span>$r_*^{\rm max}\to\infty$</span> can be set to some large numbers to make sure the convergence and precision.</p><pre><code class="language-julia hljs">function precompute_W_integral(trs, f, a, omega)
+    right_margin = 3Plots.mm)</code></pre><p><img src="../v_of_rs.png" alt="v_of_rs.png"/></p><p>We precompute the integrals in <span>$\mathcal{W}_{nn}$</span> by solving ODEs. Their upper limit <span>$r_*^{\rm max}$</span> stands in for infinity; <code>Wnn_integrals</code> sets it to <span>$3\max(r_*^{\rm out},\,100\pi/|\omega|)$</span>, with <span>$r_*^{\rm out}$</span> its keyword <code>rsout</code>.</p><pre><code class="language-julia hljs">function precompute_W_integral(trs, f, a, omega)
     trs_sol, rsmin, rsmax = trs
     function f1!(du, u, p, rs)
         r = r_from_rstar(a, rs)
@@ -430,7 +391,7 @@ end</code></pre><pre><code class="language-julia hljs">function Wnn_integrals(l,
     end
     
     return Wnn
-end</code></pre><p>One can reproduce Figure 4(b) of our paper by</p><pre><code class="language-julia hljs">rs_values = range(-50, 100, 1000)
+end</code></pre><p>The code below reproduces Figure 5(b):</p><pre><code class="language-julia hljs">rs_values = range(-50, 100, 1000)
 l = 2
 a = 0.9
 ω = 0.5
@@ -469,7 +430,7 @@ plot!(rs_values,
     formatter=:latex,
     linewidth=2.0,
     left_margin = 2Plots.mm,
-    right_margin = 3Plots.mm)</code></pre><p><img src="../mathcalW.png" alt="mathcalW.png"/></p><p>Then we do Green&#39;s function convolution integral defined by</p><p class="math-container">\[\frac{X_{\ell 0\omega}^\infty}{c_0}=\frac{1}{2i\omega B_{\rm SN}^{\rm inc}}\int_{r_*^{\rm in}}^{r_*^{\rm out}}\frac{\Delta X_{\ell 0 \omega}^{\rm in}(r_*)\mathcal{W}_{nn}(r_*)}{r^2(r^2+a^2)^{3/2}}e^{-i\omega r_*}d r_*,\]</p><p>where <span>$r_*^{\rm in}\to -\infty$</span> and <span>$r_*^{\rm out}\to +\infty$</span>. According to our numerical experiment, <span>$r_*^{\rm in}={\rm min}\left(-50,50\lg(1-a)\right)$</span> and <span>$r_*^{\rm out}={\rm max}\left(5000, \frac{50\pi}{|\omega|}\right)$</span> are sufficient for us to achieve <span>$10^{-8}$</span> relative error.</p><p>To avoid integrating too far away, we define a new function &quot;baseline&quot; to find the baseline of the oscillatory integral and iterate the process by doubling the <span>$r_*^{\rm out}$</span> until we find the baseline.</p><pre><code class="language-julia hljs">function baseline(f, x0, x1; npoints=1000)
+    right_margin = 3Plots.mm)</code></pre><p><img src="../mathcalW.png" alt="mathcalW.png"/></p><p>The Green&#39;s-function convolution gives</p><p class="math-container">\[\frac{X_{\ell 0\omega}^\infty}{c_0}=\frac{1}{2i\omega A^{{\rm GSN},{\rm inc}}_{\ell 0\omega}}\int_{r_*^{\rm in}}^{r_*^{\rm out}}\frac{\Delta X_{\ell 0 \omega}^{\rm in}(r_*)\mathcal{W}_{nn}(r_*)}{r^2(r^2+a^2)^{3/2}}e^{-i\omega r_*}d r_*,\]</p><p>where <span>$X^{\rm in}_{\ell 0\omega}$</span> is the <code>IN</code> GSN solution with unit transmission amplitude and <span>$A^{{\rm GSN},{\rm inc}}_{\ell 0\omega}$</span> its incidence amplitude (<code>X.incidence_amplitude</code>). In place of <span>$r_*^{\rm in}\to-\infty$</span> and <span>$r_*^{\rm out}\to+\infty$</span>, <code>SN_convolution</code> integrates from <span>$r_*^{\rm in}=\min(-50,\,50\log_{10}(1-a))$</span> to <span>$r_*^{\rm out}=\max(5000,\,50\pi/|\omega|)$</span>, which kept the truncation error below <span>$10^{-8}$</span> (relative) in our tests. The running integral still oscillates at <span>$r_*^{\rm out}$</span>, so <code>baseline</code> returns, for its real and imaginary parts, the midpoint between the mean of the maxima and the mean of the minima over <span>$0.9\,r_*^{\rm out}\le r_*\le r_*^{\rm out}$</span>. When it finds no maximum or no minimum there, <code>SN_convolution</code> doubles <span>$r_*^{\rm out}$</span> and tries again. The ODE tolerances (<code>1e-8</code>) and this baseline estimate limit the accuracy of the result.</p><pre><code class="language-julia hljs">function baseline(f, x0, x1; npoints=1000)
 
     function compute_baseline(y::Vector{Float64})
         raw_extrema = []
@@ -516,13 +477,14 @@ plot!(rs_values,
     baseline_imag = compute_baseline(imag.(ys))
 
     return baseline_real + im * baseline_imag
-end</code></pre><pre><code class="language-julia hljs">function SN_convolution(l, omega, a; rsout = 5000, rsin = - 50)
+end</code></pre><pre><code class="language-julia hljs">function SN_convolution(l, a, omega; rsout = 5000, rsin = - 50)
     s = -2
     m = 0
     rsin = min(rsin, 50*log10(1-a))
-    rsout = max(50pi*abs(omega)^(-1.0), rsout)
-    X = GSN_radial(s, l, m, a, omega, IN, rsin, rsout)
-    Binc = X.incidence_amplitude
+    rsout = max(50 * pi / abs(omega), rsout)
+    # ISEM constructs X itself; rsin and rsout are convolution bounds.
+    X = GSN_radial(s, l, m, a, omega, IN; method = &quot;ISEM&quot;)
+    Ainc = X.incidence_amplitude
     W = Wnn_integrals(l, a, omega; rsout = rsout)
     function integrand!(du, u, p, rs)
         r = r_from_rstar(a, rs)
@@ -532,35 +494,36 @@ end</code></pre><pre><code class="language-julia hljs">function SN_convolution(l
     prob = ODEProblem(integrand!, u0, (rsin, rsout))
     sol = solve(prob, abstol=1e-8, reltol=1e-8)
     function soln(rs)
-        return sol(rs)[1] / (2im*omega*Binc)
+        return sol(rs)[1] / (2im*omega*Ainc)
     end
     Δr = 0.1*rsout
     result = baseline(soln, rsout-Δr, rsout)
 
-    if abs(result) === NaN
-        return SN_convolution(l, omega, a; rsout = 2 * rsout, rsin = rsin)
+    if isnan(result)
+        return SN_convolution(l, a, omega; rsout = 2 * rsout, rsin = rsin)
     else
         return result
     end
-end</code></pre><pre><code class="language-julia hljs">@time SN_convolution(2, 1e-3, 0.9)</code></pre><pre><code class="nohighlight hljs"> 11.004745 seconds (44.25 M allocations: 1.943 GiB, 9.33% gc time, 66.80% compilation time: &lt;1% of which was recompilation)
+end</code></pre><p>The <code>@time</code> figures below include compilation and depend on the machine.</p><pre><code class="language-julia hljs">@time SN_convolution(2, 0.9, 1e-3)</code></pre><pre><code class="nohighlight hljs"> 20.812912 seconds (117.12 M allocations: 5.018 GiB, 10.21% gc time, 79.77% compilation time)
 
 
 
-1.384211107451771 - 0.9020032118235283im</code></pre><pre><code class="language-julia hljs">@time SN_convolution(2, 0.5, 0.9)</code></pre><pre><code class="nohighlight hljs">  0.745898 seconds (5.46 M allocations: 244.566 MiB, 1.75% compilation time)
+1.3842122849138252 - 0.9019957350133953im</code></pre><pre><code class="language-julia hljs">@time SN_convolution(2, 0.9, 0.5)</code></pre><pre><code class="nohighlight hljs">  2.625547 seconds (6.70 M allocations: 312.711 MiB, 9.05% gc time, 68.27% compilation time)
 
 
 
--0.011973774895345117 + 0.035421356682873745im</code></pre><p>We compute the amplitude spectrum <span>$\left|\frac{X_{\ell 0\omega}^\infty}{c_0}\right|$</span> as a function of <span>$\omega$</span> with <span>$\ell=2$</span> and <span>$a=0.9$</span> as an example. The code will run for about 3 minutes on an Apple m2 air.</p><pre><code class="language-julia hljs">omega_values_1 = range(-1.2, -0.01, 95)
+-0.011973158964720967 + 0.03542150181900223im</code></pre><p>The amplitude spectrum <span>$\left|\frac{X_{\ell 0\omega}^\infty}{c_0}\right|$</span> for <span>$\ell=2$</span> and <span>$a=0.9$</span> (the loop takes a few minutes):</p><pre><code class="language-julia hljs">omega_values_1 = range(-1.2, -0.01, 95)
 omega_values_2 = range(-0.01, -0.001, 6)
 omega_values_3 = range(0.001, 0.01, 6)
 omega_values_4 = range(0.01, 1.2, 95)
 # Alternative, nonuniform FFT can be used
 omega_values = union(omega_values_1, omega_values_2, omega_values_3, omega_values_4)
-@time AmpX_values_2_rest = [SN_convolution(2, omega, 0.9) for omega in omega_values]
-println()</code></pre><pre><code class="nohighlight hljs">174.357890 seconds (1.21 G allocations: 53.720 GiB, 9.52% gc time, 0.01% compilation time)</code></pre><p>One can reproduce the <span>$\ell=2$</span> curve in our Figure 6(a) by</p><pre><code class="language-julia hljs">N = Int64(length(omega_values)/2)
+@time AmpX_values_2_rest = [SN_convolution(2, 0.9, omega) for omega in omega_values]
+println()</code></pre><pre><code class="nohighlight hljs">147.008245 seconds (1.10 G allocations: 48.436 GiB, 14.79% gc time, 2.02% compilation time)</code></pre><p>The <span>$\ell=2$</span> curve of Figure 7(a):</p><pre><code class="language-julia hljs">N = Int64(length(omega_values)/2)
 Amp_head_on_rest = plot(omega_values[N+1:2N],
     abs.(AmpX_values_2_rest[N+1:2N]),
     xlabel = L&quot;M\omega&quot;,
+    ylabel = L&quot;|X^\infty_{\ell 0\omega}/c_0|&quot;,
     label = L&quot;\ell=2&quot;,
     legendfont = font(12,&quot;Computer Modern&quot;),
     yscale =:log10,
@@ -576,7 +539,7 @@ Amp_head_on_rest = plot(omega_values[N+1:2N],
     linewidth=2.0,
     left_margin = 2Plots.mm,
     right_margin = 3Plots.mm,
-    ylim = (1e-6, 3))</code></pre><p><img src="../Xinf_omega_ell2.png" alt="Xinf_omega_ell2.png"/></p><p>One can also reproduce the <span>$\ell=2$</span> curve of the energy spectrum</p><p class="math-container">\[\left(\frac{d \mathcal{E}}{d\omega}\right)_\ell^\infty=8\omega^2\mu^2\left(\left|\frac{X_{\ell 0\omega}^\infty}{c_0}\right|^2+\left|\frac{X_{\ell 0-\omega}^\infty}{c_0}\right|^2\right)\]</p><p>in our Figure 6(b) by</p><pre><code class="language-julia hljs">Eomega_rest_2 = zeros(N)
+    ylim = (1e-6, 3))</code></pre><p><img src="../Xinf_omega_ell2.png" alt="Xinf_omega_ell2.png"/></p><p>The <span>$\ell=2$</span> curve of the energy spectrum</p><p class="math-container">\[\left(\frac{d \mathcal{E}}{d\omega}\right)_\ell^\infty=8\omega^2\mu^2\left(\left|\frac{X_{\ell 0\omega}^\infty}{c_0}\right|^2+\left|\frac{X_{\ell 0-\omega}^\infty}{c_0}\right|^2\right)\]</p><p>in Figure 7(b):</p><pre><code class="language-julia hljs">Eomega_rest_2 = zeros(N)
 for i in 1:N
     Eomega_rest_2[i] = (abs2(AmpX_values_2_rest[N-i+1])+abs2(AmpX_values_2_rest[N+i]))*omega_values[N+i]^2*8
 end
@@ -599,7 +562,7 @@ Spectrum_head_on_rest = plot(omega_values[N+1:2N],
     linewidth=2.0,
     left_margin = 2Plots.mm,
     right_margin = 3Plots.mm,
-    ylim = (1e-10, 1e-1))</code></pre><p><img src="../dEdomega_ell2.png" alt="dEdomega_ell2.png"/></p><p>To facilitate a smoother inverse Fourier transform, we use &quot;CubicSpline&quot; to interpolate the off-grid <span>$\omega$</span> points to compute</p><p class="math-container">\[h_+-ih_\times =\sum_\ell \int_{-\infty}^\infty \tilde{h}_\ell(\omega)e^{-i\omega u} d\omega\]</p><p>,</p><p>where</p><p class="math-container">\[\tilde{h}(\omega)=\frac{8\mu}{r}\frac{X_{\ell 0\omega}^\infty}{c_0}{}_{-2}S_{\ell 0}^{a\omega}(\theta,\varphi)\]</p><p>.</p><p>Here we still use <span>$\ell=2$</span> as an example.</p><p>Since we have</p><p class="math-container">\[\left|\frac{X_{\ell 0\omega}}{c_0}\right|\sim \omega^{(\ell -3)/3}\]</p><p>which is divergent for <span>$\ell=2$</span> in the zero frequency limit. We can fix the error of <span>$\ell=2$</span> oriented from truncating <span>$|\omega_{\rm min}|=10^{-3}$</span> analytically by</p><p class="math-container">\[\int_{0}^{\omega_{\rm min}}\omega^{-1/3}d\omega=\frac{3}{2}\omega_{\rm min}^{2/3}\]</p><p>.</p><p>One can check this analytical fix by removing it from the following inverse FT function and plot the waveform. When it is removed, the waveform is not calibrated to zero (which could be misunderstood as memory effect) when <span>$u&gt;0$</span>.</p><pre><code class="language-julia hljs">function hu(omega, amplitude, a, l, θ, ϕ)
+    ylim = (1e-10, 1e-1))</code></pre><p><img src="../dEdomega_ell2.png" alt="dEdomega_ell2.png"/></p><p>To make the inverse Fourier transform smoother, we interpolate between the sampled frequencies with <code>CubicSpline</code> and compute</p><p class="math-container">\[h_+-ih_\times =\sum_\ell \int_{-\infty}^\infty \tilde{h}_\ell(\omega)e^{-i\omega u} d\omega,\]</p><p>where</p><p class="math-container">\[\tilde{h}_\ell(\omega)=\frac{8\mu}{r}\frac{X_{\ell 0\omega}^\infty}{c_0}{}_{-2}S_{\ell 0}^{a\omega}(\theta,\varphi).\]</p><p>We again take <span>$\ell=2$</span>. Since <span>$|X^\infty_{\ell 0\omega}/c_0|\sim|\omega|^{(\ell-3)/3}$</span> diverges for <span>$\ell=2$</span> as <span>$\omega\to0$</span>, the spectrum is sampled only for <span>$|\omega|\geq\omega_{\rm min}=10^{-3}$</span>, and the part of the integral with <span>$|\omega|&lt;\omega_{\rm min}$</span> is added analytically. There <span>$\tilde{h}_2(\omega)\approx\tilde{h}_2(\pm\omega_{\rm min})\,|\omega/\omega_{\rm min}|^{-1/3}$</span> and, for <span>$|u|\ll1/\omega_{\rm min}$</span>, <span>$e^{-i\omega u}\approx1$</span>, so</p><p class="math-container">\[\int_{-\omega_{\rm min}}^{\omega_{\rm min}}\tilde{h}_2(\omega)e^{-i\omega u}\,d\omega\approx\frac{3}{2}\,\omega_{\rm min}\left[\tilde{h}_2(\omega_{\rm min})+\tilde{h}_2(-\omega_{\rm min})\right].\]</p><p>In <code>hu</code> below, <code>amp(ω)</code> interpolates <span>$\frac{X^\infty_{\ell 0\omega}}{c_0}{}_{-2}S_{\ell 0}^{a\omega}(\theta,\varphi)$</span>, so <span>$r\tilde{h}_\ell/\mu$</span> is <code>8 * amp(ω)</code> and the correction is <code>8 * (amp(1e-3) + amp(-1e-3)) * 1e-3 * 3/2</code>. Without it, the waveform does not return to zero for <span>$u&gt;0$</span>, which could be mistaken for a memory effect.</p><pre><code class="language-julia hljs">function hu(omega, amplitude, a, l, θ, ϕ)
     N = Int64(length(omega))
     amp_swsh = zeros(ComplexF64, N)
     for i in 1:N
@@ -612,19 +575,20 @@ Spectrum_head_on_rest = plot(omega_values[N+1:2N],
         h1 = quadgk(ω -&gt; amp(ω) * exp(-1im * ω * u) * 8, 1e-3, omega[end])[1]
         h2 = quadgk(ω -&gt; amp(ω) * exp(-1im * ω * u) * 8, omega[1], -1e-3)[1]
         h = h1 + h2
-        ### fix error
+        ### add the integral over |ω| &lt; 1e-3, where amp(ω) ∝ |ω|^(-1/3)
         if l == 2
-            h += (amp(1e-3) + amp(-1e-3)) * (1e-3)^(2/3) * 3/2
+            h += 8 * (amp(1e-3) + amp(-1e-3)) * 1e-3 * 3/2
         end
         ###
         return h
     end
     return h_u
-end</code></pre><p>One can reproduce the <span>$\ell=2$</span> waveform in our Figure 8 by</p><pre><code class="language-julia hljs">u_values = range(-200, 200, 400)
+end</code></pre><p>The <span>$\ell=2$</span> waveform of Figure 9:</p><pre><code class="language-julia hljs">u_values = range(-200, 200, 400)
 h2 = hu(omega_values, AmpX_values_2_rest, 0.9, 2, 0.5pi, 0.0)
 h2_values = [h2(u) for u in u_values]
 Waveform_head_on_rest_2 = plot(u_values,
     real.(h2_values),
+    xlabel = L&quot;u/M&quot;,
     ylabel = L&quot;rh/\mu&quot;,
     label = L&quot;\ \ h_{\!\!\! +},\ell=2&quot;,
     legendfontsize=14,
@@ -655,4 +619,4 @@ plot!(u_values,
     linestyle = :dot,
     linewidth= 2.0,
     left_margin = 4Plots.mm,
-    right_margin = 2Plots.mm)</code></pre><p><img src="../h_ell2.png" alt="h_ell2.png"/></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../APIs/">« APIs</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.17.0 on <span class="colophon-date" title="Wednesday 22 April 2026 12:02">Wednesday 22 April 2026</span>. Using Julia version 1.10.11.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+    right_margin = 2Plots.mm)</code></pre><p><img src="../h_ell2.png" alt="h_ell2.png"/></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../">« Home</a><a class="docs-footer-nextpage" href="../QNM/">Quasinormal modes »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 4 December 2026 15:03">Friday 4 December 2026</span>. Using Julia version 1.12.7.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
