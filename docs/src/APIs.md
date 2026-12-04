@@ -377,6 +377,11 @@ Method choices:
 | `"isem_trapezoidal"` | ISEM radial solution with adaptive trapezoidal convolution |
 | `"isem_levin"` | ISEM radial solution with Levin convolution (circular equatorial orbits need no convolution) |
 
+For arbitrary-precision orbits, including `BigFloat` and `Double64`, the solver always uses adaptive
+trapezoidal quadrature. The `method` keyword is ignored and its value is never validated. The
+`stop_requested` callback is never called, so it cannot cancel the computation. These limitations
+also apply to `GSN_pointparticle_mode`.
+
 It returns a `TeukolskyPointParticleMode` with the fields:
 
 | field | meaning |

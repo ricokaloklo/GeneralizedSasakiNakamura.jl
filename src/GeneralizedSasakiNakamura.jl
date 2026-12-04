@@ -2200,6 +2200,11 @@ or the flux falls below `truncation_floor`. `max_flux` is the flux scale of this
 For adaptive ISEM Levin, `levin_max_depth` controls the maximum bisection depth; `Nmax` and `Kmax` are the grid caps of the ISEM trapezoidal path and of the non-adaptive ISEM Levin path.
 Pass `submission` (see `with_pointparticle_submission`, which also describes `stop_requested`) to reuse the orbit's sampling geometry across calls; `Nmax` and `Kmax` then default to, and must equal, the submission's.
 
+For arbitrary-precision orbits, including `BigFloat` and `Double64`, the solver always uses adaptive
+trapezoidal quadrature. The `method` keyword is ignored and its value is never validated. The
+`stop_requested` callback is never called, so it cannot cancel the computation. These limitations
+also apply to `GSN_pointparticle_mode`.
+
 Return a `TeukolskyPointParticleMode` holding the mode information, the Teukolsky amplitude, the three fluxes,
 the trajectory, the Y solution, the spin-weighted spheroidal harmonic and the method settings used.
 """
