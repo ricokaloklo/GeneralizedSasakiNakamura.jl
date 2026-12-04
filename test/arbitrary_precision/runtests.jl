@@ -254,3 +254,17 @@ end
         end
     end
 end
+
+@testset "mixed-precision GSN point-particle amplitudes" begin
+    setprecision(BigFloat, 128) do
+        a = 0.9
+        orbit = (big"10.0", big"0.0", big"1.0")
+        # BigFloat(a) preserves the exact Float64 input value.
+        for s in (-2, 2)
+            mixed = GSN.GSN_pointparticle_mode(s, 2, 2, 0, 0, a, orbit...)
+            wide = GSN.GSN_pointparticle_mode(s, 2, 2, 0, 0, BigFloat(a), orbit...)
+            @test mixed.amplitude isa Complex{BigFloat} && !iszero(mixed.amplitude)
+            @test isequal(mixed.amplitude, wide.amplitude)
+        end
+    end
+end

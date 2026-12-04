@@ -14,7 +14,9 @@ module ArbitraryPrecisionModes
 
 using KerrGeodesics: kerr_geo_orbit, kerr_geo_mino_averages, kerr_geo_orbit_phases, kerr_geo_radial_motion,
     kerr_geo_polar_motion
-using SpinWeightedSpheroidalHarmonics: spin_weighted_spheroidal_harmonic, value_and_theta_derivative
+using SpinWeightedSpheroidalHarmonics: spin_weighted_spheroidal_eigenvalue, spin_weighted_spheroidal_harmonic,
+    value_and_theta_derivative
+using ..ConvolutionIntegrals: _skip_radiative_mode
 using ..Coordinates: rstar_from_r
 using ..ConversionFactors
 using ..ISEM: Y_radial, IN, UP
@@ -241,6 +243,12 @@ function arbitrary_precision_pointparticle_mode(s::Int, l::Int, m::Int, n::Int, 
     o.circular && n != 0 && throw(ArgumentError("a circular orbit has no radial harmonics: n must be 0."))
     ϒt, ϒr, ϒθ, ϒϕ = o.frequencies
     ω = (m * ϒϕ + n * ϒr + k * ϒθ) / ϒt
+    if _skip_radiative_mode(s, a, m, ω)
+        λ = spin_weighted_spheroidal_eigenvalue(s, l, m, a * ω)
+        return (omega = ω, lambda = λ, amplitude = zero(Complex{T}), energy_flux = zero(T),
+            angular_momentum_flux = zero(T), carter_constant_flux = zero(T), N = 0, K = 0,
+            change = zero(T), roundoff = zero(T), orbit = o.KG, Y_solution = nothing, SWSH = nothing)
+    end
     SH = spin_weighted_spheroidal_harmonic(s, l, m, a * ω)
     λ = SH.lambda
     Ysol = Y_radial(s, l, m, a, ω, s == -2 ? IN : UP)
@@ -283,6 +291,7 @@ function arbitrary_precision_pointparticle_mode(s::Int, l::Int, m::Int, n::Int, 
         L = hf * m * abs2(Z) / ω
         Q = 2 * hf * abs2(Z) * (carter + k * ϒθ) / ω
     end
+    all(isfinite, (Z, E, L, Q)) || error("Nonfinite arbitrary-precision amplitude or flux for point-particle mode ($s, $l, $m, $n, $k).")
     return (omega = ω, lambda = λ, amplitude = Z, energy_flux = E, angular_momentum_flux = L,
         carter_constant_flux = Q, N = Nr, K = Kθ, change = change, roundoff = floor_, orbit = o.KG, Y_solution = Ysol, SWSH = SH)
 end

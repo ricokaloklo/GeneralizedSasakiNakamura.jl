@@ -175,6 +175,9 @@ See [Quasinormal modes](@ref) for overtone labels, segments and the root-only in
 
 #### Solving the inhomogeneous radial Teukolsky/SN equation with a point-particle source on a generic timelike bound orbit
 An orbit is specified by the black-hole spin $a$, the semi-latus rectum $p$, the eccentricity $e$ and the inclination parameter $x = \cos\theta_{\rm inc}$ ($x = 1$ for a prograde and $x = -1$ for a retrograde equatorial orbit). A mode is labeled by $(s, \ell, m, n, k)$, where $n$ and $k$ are the radial and polar harmonic indices.
+
+Radiative point-particle modes and total fluxes currently require a subextremal black-hole spin ($|a| < 1$).
+
 Suppose we want to compute the inhomogeneous solution to the radial Teukolsky equation at infinity for the $s = -2$, $\ell = m = 2$, $n = k = 0$ mode driven by a test particle on a bound geodesic with $a/M = 0.9, p = 6M, e = 0.7, x = \cos(\pi/4)$, one can simply do
 ```julia
 mode_info = Teukolsky_pointparticle_mode(-2, 2, 2, 0, 0, 0.9, 6, 0.7, cos(π/4))  # (s, l, m, n, k, a, p, e, x)

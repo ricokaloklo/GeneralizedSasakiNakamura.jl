@@ -347,7 +347,9 @@ recorded as a failed mode if that also fails.
 mode = Teukolsky_pointparticle_mode(s, l, m, n, k, a, p, e, x; method = "auto", N = -1, K = -1, Nmax = 2^12, Kmax = 2^9, tol = 1e-8)
 ```
 
-Computes one inhomogeneous Teukolsky mode for a bound Kerr geodesic.
+Computes one inhomogeneous Teukolsky mode for a bound Kerr geodesic. Radiative modes require `abs(a) < 1`.
+Modes at zero frequency at infinity or at the superradiant threshold at the horizon return zero amplitude
+and fluxes, including with arbitrary-precision inputs.
 
 For an exactly polar arbitrary-precision orbit, the mode integral uses interior polar nodes. A positive
 zero for `x` selects the limit from `x > 0`, and a negative zero selects the limit from `x < 0`, for both
@@ -434,7 +436,7 @@ GSN_pointparticle_mode
 flux = Teukolsky_pointparticle_flux(a, p, e, x; tol = 1e-8, lmax = :auto, nmax = :auto, kmax = :auto, truncation_floor = 1e-16)
 ```
 
-Computes the total fluxes with a mode summation chosen by orbit type:
+Computes the total fluxes for `abs(a) < 1` with a mode summation chosen by orbit type.
 
 | orbit type | `orbit_type` | condition |
 | :--- | :--- | :--- |
@@ -464,6 +466,7 @@ Keywords:
 | `levin_nmin` | `50` | first radial shell that `tail_levin` applies to |
 | `levin_local_n` | `16` | Chebyshev nodes per adaptive Levin segment (for generic orbits, intervals per direction) |
 | `levin_max_depth` | `8` | maximum adaptive Levin subdivision depth |
+| `check_polar_bracket` | `false` | compare the total flux with a wider interpolation bracket for `abs(x) < 1e-4` |
 | `info` | `false` | no effect; kept for compatibility |
 | `record` | `false` | `true` writes every evaluated mode to an HDF5 file (see [HDF5 Mode Records](@ref)) |
 | `record_path` | `nothing` | optional HDF5 output path |
@@ -482,7 +485,16 @@ recorded as zero (counted in `reached.near_static_zero`); a mode whose radial so
 there when that bound is below `1e-20`, and otherwise as a failed mode (`reached.failed_modes`, with a warning).
 
 Nearly polar orbits with `abs(x) < 1e-4` (including `x = 0`) are interpolated linearly between `x = -1e-4` and
-`x = 1e-4`, which costs two summations (`reached.small_x_interpolation`).
+`x = 1e-4`, which costs two summations (`reached.small_x_interpolation`). Each endpoint builds its own
+orbital geometry and honors cancellation of the supplied submission.
+The shell tables describe the positive endpoint, recorded as `reached.small_x_interpolation.shells_x`.
+
+Set `check_polar_bracket = true` to run two additional summations at `x = ±2e-4`. The returned totals use the
+original bracket. `flux.reached.small_x_interpolation.bracket_sensitivity` gives the wider endpoints and weight,
+their convergence diagnostics (`reached.minus` and `reached.plus`), and `difference`, the wider-bracket total
+minus the original total for each of the six flux components. The comparison also records its additional `cost`
+and `total_modes`. Differences can include mode-summation error. If a wider endpoint is unsupported, the comparison
+has `status = :unsupported_orbit` and `difference = nothing`.
 
 It returns a `TeukolskyPointParticleFlux`:
 

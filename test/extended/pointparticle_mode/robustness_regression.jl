@@ -32,6 +32,44 @@ end
     end
 end
 
+@testset "nearly polar flux bracket sensitivity" begin
+    a, p, e, x = 0.9, 8.0, 0.0, 5e-5
+    options = (tol = 1e-6,)
+    plain = Teukolsky_pointparticle_flux(a, p, e, x; options...)
+    checked = Teukolsky_pointparticle_flux(a, p, e, x; options..., check_polar_bracket = true)
+    interpolation = checked.reached.small_x_interpolation
+    sensitivity = interpolation.bracket_sensitivity
+    @test !hasproperty(plain.reached.small_x_interpolation, :bracket_sensitivity)
+    @test interpolation.shells_x == interpolation.x_plus == 1e-4
+    @test (sensitivity.x_minus, sensitivity.x_plus, sensitivity.weight_plus) == (-2e-4, 2e-4, 0.625)
+    @test sensitivity.status == :computed
+
+    minus = Teukolsky_pointparticle_flux(a, p, e, -2e-4; options..., check_polar_bracket = true)
+    plus = Teukolsky_pointparticle_flux(a, p, e, 2e-4; options...)
+    @test !hasproperty(minus.reached, :small_x_interpolation)
+    for key in (:infinity_energy_flux, :infinity_angular_momentum_flux, :infinity_carter_constant_flux,
+            :horizon_energy_flux, :horizon_angular_momentum_flux, :horizon_carter_constant_flux)
+        @test isequal(getproperty(checked, key), getproperty(plain, key))
+        wider = 0.625 * getproperty(plus, key) + 0.375 * getproperty(minus, key)
+        @test isequal(sensitivity.difference[key], wider - getproperty(plain, key))
+    end
+    @test checked.total_modes == plain.total_modes
+    @test isequal(checked.result.infinity_shells, plain.result.infinity_shells)
+    @test isequal(checked.result.horizon_shells, plain.result.horizon_shells)
+    @test sensitivity.total_modes == plus.total_modes + minus.total_modes
+    @test isequal(sensitivity.reached, (minus = minus.reached, plus = plus.reached))
+
+    calls = Tuple{Float64, Bool}[]
+    unavailable = GSN._small_x_flux(a, p, e, x; check_polar_bracket = true) do xs, record
+        push!(calls, (xs, record))
+        return abs(xs) == 1e-4 ? (xs > 0 ? plus : minus) : nothing
+    end
+    @test calls == [(1e-4, true), (-1e-4, false), (2e-4, false)]
+    @test unavailable.reached.small_x_interpolation.bracket_sensitivity.status == :unsupported_orbit
+    @test unavailable.reached.small_x_interpolation.bracket_sensitivity.difference === nothing
+    @test unavailable.infinity_energy_flux == 0.75 * plus.infinity_energy_flux + 0.25 * minus.infinity_energy_flux
+end
+
 @testset "retrograde equatorial fallbacks keep the sign of L" begin
     f = GSN.Teukolsky_pointparticle_flux(0.9, 10.0, 0.0, -1.0; tol = 1e-6)
     g = MS.inclined_mode_summation(0.9, 10.0, -1.0; tol = 1e-6)

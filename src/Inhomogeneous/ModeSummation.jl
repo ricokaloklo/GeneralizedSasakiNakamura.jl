@@ -1133,9 +1133,9 @@ function _run_boundaries(f_inf, f_hor, concurrent::Bool)
     inf_task = Threads.@spawn f_inf()
     hor = try
         f_hor()
-    catch caught
-        absorbable(caught) || rethrow()
-        try; wait(inf_task); catch caught; absorbable(caught) || rethrow(); end   # the other boundary's walks cannot be cancelled: let it finish
+    catch
+        # Join infinity before the caller drains the prefetches and releases shared geometry.
+        wait(inf_task; throw = false)
         rethrow()
     end
     inf = try

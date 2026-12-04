@@ -1811,19 +1811,50 @@ _flux_get(result, key::Symbol, default=nothing) = hasproperty(result, key) ? get
 const SMALL_POLAR_X = 1e-4
 _small_polar_x(e, x) = abs(x) < SMALL_POLAR_X
 
-function _small_x_flux(run, a, p, e, x)
+function _interpolate_flux_totals(plus, minus, weight_plus)
+    mix(key) = weight_plus * getproperty(plus, key) + (1 - weight_plus) * getproperty(minus, key)
+    return (
+        infinity_energy_flux = mix(:infinity_energy_flux),
+        infinity_angular_momentum_flux = mix(:infinity_angular_momentum_flux),
+        infinity_carter_constant_flux = mix(:infinity_carter_constant_flux),
+        horizon_energy_flux = mix(:horizon_energy_flux),
+        horizon_angular_momentum_flux = mix(:horizon_angular_momentum_flux),
+        horizon_carter_constant_flux = mix(:horizon_carter_constant_flux),
+    )
+end
+
+function _polar_bracket_sensitivity(run, x, δ, totals)
+    weight_plus = (δ + x) / (2δ)
+    plus = run(δ, false)
+    minus = plus === nothing ? nothing : run(-δ, false)
+    available = plus !== nothing && minus !== nothing
+    difference = available ? map(-, _interpolate_flux_totals(plus, minus, weight_plus), totals) : nothing
+    return (
+        x_minus = -δ, x_plus = δ, weight_plus = weight_plus,
+        status = available ? :computed : :unsupported_orbit,
+        difference = difference,
+        reached = (minus = _flux_get(minus, :reached), plus = _flux_get(plus, :reached)),
+        total_modes = _flux_get(minus, :total_modes, 0) + _flux_get(plus, :total_modes, 0),
+        cost = _flux_get(minus, :cost, 0.0) + _flux_get(plus, :cost, 0.0),
+    )
+end
+
+function _small_x_flux(run, a, p, e, x; check_polar_bracket::Bool = false)
     δ = SMALL_POLAR_X
     plus = run(δ, true)
     minus = run(-δ, false)
     (plus === nothing || minus === nothing) && return nothing
     w = (δ + x) / (2δ)
-    mix(f) = w * f(plus) + (1 - w) * f(minus)
+    totals = _interpolate_flux_totals(plus, minus, w)
+    interpolation = (x_minus = -δ, x_plus = δ, weight_plus = w, shells_x = δ)
+    if check_polar_bracket
+        interpolation = merge(interpolation, (bracket_sensitivity = _polar_bracket_sensitivity(run, x, 2δ, totals),))
+    end
     return TeukolskyPointParticleFlux(
         a, p, e, x, plus.orbit_type,
-        mix(f -> f.infinity_energy_flux), mix(f -> f.infinity_angular_momentum_flux), mix(f -> f.infinity_carter_constant_flux),
-        mix(f -> f.horizon_energy_flux), mix(f -> f.horizon_angular_momentum_flux), mix(f -> f.horizon_carter_constant_flux),
+        values(totals)...,
         plus.total_modes + minus.total_modes, plus.tolerance, _small_x_merge(w, plus.truncation_floor, minus.truncation_floor),
-        merge(_small_x_merge(w, plus.reached, minus.reached), (small_x_interpolation = (x_minus = -δ, x_plus = δ, weight_plus = w),)),
+        merge(_small_x_merge(w, plus.reached, minus.reached), (small_x_interpolation = interpolation,)),
         plus.cost + minus.cost, _small_x_merge(w, plus.result, minus.result))
 end
 
@@ -2007,9 +2038,10 @@ end
 export cancel_pointparticle_submission!
 
 @doc raw"""
-    Teukolsky_pointparticle_flux(a, p, e, x; tol=1e-8, lmax=:auto, nmax=:auto, kmax=:auto)
+    Teukolsky_pointparticle_flux(a, p, e, x; tol=1e-8, lmax=:auto, nmax=:auto, kmax=:auto, check_polar_bracket=false)
 
 Compute total point-particle fluxes by automatically selecting the mode-summation strategy from the orbit type.
+Total point-particle fluxes require a subextremal spin (`abs(a) < 1`).
 `tol` is the stopping threshold of the sums, not a guaranteed error bound: a walk over l, m, k or n stops once
 `minimum_consecutive` successive modes or shells are below `tol` times the current shell or branch total, and each
 mode is refined to a matching accuracy. The flux error is therefore typically a few `tol`; measured against
@@ -2055,28 +2087,41 @@ running sums, stay serial). Circular equatorial orbits run serially.
 hold every shell's energy, angular-momentum and Carter-constant fluxes: n shells for eccentric and generic orbits,
 k shells (index `k`) for inclined ones.
 Nearly polar orbits with `abs(x) < 1e-4` (including `x = 0`) are interpolated linearly between
-`x = -1e-4` and `x = 1e-4`, which costs two summations; `reached.small_x_interpolation` records it
-and `submission` is not used for them.
+`x = -1e-4` and `x = 1e-4`, which costs two summations; `reached.small_x_interpolation` records it.
+Each endpoint builds its own orbital geometry and honors cancellation of the supplied `submission`.
+The shell arrays come from the endpoint `reached.small_x_interpolation.shells_x`.
+For these orbits, `check_polar_bracket=true` also computes fluxes at `x = ±2e-4` and stores the signed
+differences (wider minus original bracket) and additional diagnostics in `reached.small_x_interpolation.bracket_sensitivity`.
+The returned totals still use `x = ±1e-4`. Bracket sensitivity can also reflect mode-summation error.
 
 Return a `TeukolskyPointParticleFlux` with the total energy, angular-momentum and
 Carter-constant fluxes at infinity and at the horizon, or `nothing` (with a
 warning) when `(a, p, e, x)` is neither a stable bound orbit nor a marginally
 stable (critical) bound circular orbit, as classified by KerrGeodesics.
 """
-function Teukolsky_pointparticle_flux(a, p, e, x; submission=nothing, tol = 1e-8, lmax = :auto, nmax = :auto, kmax = :auto, minimum_consecutive = nothing, N = 64, N0 = N, K = 16, K0 = K, Nmax = (submission === nothing ? 2^14 : submission.Nmax), Kmax = (submission === nothing ? 2^12 : submission.Kmax), sample_tol = 1e-3, record::Bool = false, record_path = nothing, truncation_floor = 1e-16, mode_abs_floor = truncation_floor, threaded_sampling = false, neg_branch_scale = 0.1, generic_beta = ModeSummation.DEFAULT_GENERIC_BETA, generic_deep = ModeSummation.DEFAULT_GENERIC_DEEP, tail_levin = nothing, tail_levin_infinity = nothing, tail_levin_horizon = nothing, levin_nmin = 50, levin_mode_abs_floor = mode_abs_floor, levin_local_n::Int = ConvolutionIntegrals.DEFAULT_ADAPTIVE_LEVIN_LOCAL_N, levin_max_depth::Int = 8, mode_parallelism::Int = 1, progress::Bool = false, info::Bool = false, stop_requested=nothing)
+function Teukolsky_pointparticle_flux(a, p, e, x; submission=nothing, tol = 1e-8, lmax = :auto, nmax = :auto, kmax = :auto, minimum_consecutive = nothing, N = 64, N0 = N, K = 16, K0 = K, Nmax = (submission === nothing ? 2^14 : submission.Nmax), Kmax = (submission === nothing ? 2^12 : submission.Kmax), sample_tol = 1e-3, record::Bool = false, record_path = nothing, truncation_floor = 1e-16, mode_abs_floor = truncation_floor, threaded_sampling = false, neg_branch_scale = 0.1, generic_beta = ModeSummation.DEFAULT_GENERIC_BETA, generic_deep = ModeSummation.DEFAULT_GENERIC_DEEP, tail_levin = nothing, tail_levin_infinity = nothing, tail_levin_horizon = nothing, levin_nmin = 50, levin_mode_abs_floor = mode_abs_floor, levin_local_n::Int = ConvolutionIntegrals.DEFAULT_ADAPTIVE_LEVIN_LOCAL_N, levin_max_depth::Int = 8, mode_parallelism::Int = 1, check_polar_bracket::Bool = false, progress::Bool = false, info::Bool = false, stop_requested=nothing)
     # The point-particle routes run in Float64; any real input (e.g. an integer or BigFloat 0) is converted.
     a, p, e, x = _pointparticle_float(a, p, e, x)
+    ConvolutionIntegrals._require_subextremal_pointparticle_spin(a)
     if !kerr_geo_orbit_supported(a, p, e, x)
         @warn "The specified parameters do not correspond to a bound orbit." a p e x
         return nothing
     end
     if _small_polar_x(e, x)
         # |x| < SMALL_POLAR_X: interpolate linearly between x = -SMALL_POLAR_X and +SMALL_POLAR_X (see _small_x_flux).
-        return _small_x_flux(a, p, e, x) do xs, rec
+        endpoint_stop_requested = stop_requested
+        if submission !== nothing
+            scope, _ = ModeSummation.ensure_public_submission(submission, a, p, e, x; Nmax, Kmax, stop_requested)
+            # Each endpoint owns its geometry. The callback propagates the parent cancellation and its reason.
+            endpoint_stop_requested = () -> ModeSummation.with_submission_operation(Returns(false), scope)
+        end
+        return _small_x_flux(a, p, e, x; check_polar_bracket) do xs, rec
+            submission === nothing || endpoint_stop_requested()
             Teukolsky_pointparticle_flux(a, p, e, xs; submission = nothing, tol, lmax, nmax, kmax, minimum_consecutive, N, N0, K, K0,
                 Nmax, Kmax, sample_tol, record = rec && record, record_path, truncation_floor, mode_abs_floor,
                 threaded_sampling, neg_branch_scale, generic_beta, generic_deep, tail_levin, tail_levin_infinity, tail_levin_horizon,
-                levin_nmin, levin_mode_abs_floor, levin_local_n, levin_max_depth, mode_parallelism, progress, info, stop_requested)
+                levin_nmin, levin_mode_abs_floor, levin_local_n, levin_max_depth, mode_parallelism, progress, info,
+                stop_requested = endpoint_stop_requested)
         end
     end
 
@@ -2138,6 +2183,8 @@ with a spin parameter of `a`, for a given mode (specified by `s` the spin weight
 The orbit is specified by `p` the semi-latus rectum, `e` the eccentricity and `x` the inclination parameter ($x \equiv \cos \theta_{\mathrm{inc}}$).
 
 It also computes the energy, angular momentum and Carter constant fluxes at infinity (for `s = -2`) or into the horizon (for `s = +2`). These fluxes are formalism-independent.
+Radiative modes require a subextremal spin (`abs(a) < 1`). Modes at zero frequency at infinity or at the
+superradiant threshold at the horizon return zero amplitude and fluxes, including with arbitrary-precision inputs.
 
 The numerical method to compute the convolution integral is specified by `method` (default: `auto`).
 Use `method = "isem_trapezoidal"` for the ISEM trapezoidal path and `method = "isem_levin"` for the ISEM Levin path.
@@ -2274,15 +2321,16 @@ transmission conversion factor (`Btrans` for `s = +2`, `Ctrans` for `s = -2`).
 """
 function GSN_pointparticle_mode(s::Int, l::Int, m::Int, n::Int, k::Int, a, p, e, x; method="auto", submission=nothing, N::Int=-1, K::Int=-1, Nmax::Int = (submission === nothing ? 2^12 : submission.Nmax), Kmax::Int = (submission === nothing ? 2^9 : submission.Kmax), tol = nothing, sample_tol::Float64 = 1e-3, max_flux = 1.0, truncation_floor::Float64 = 1e-16, mode_abs_floor::Float64 = truncation_floor, threaded_sampling::Bool = false, levin_max_depth::Int = 8, stop_requested=nothing)
     Teukolsky_mode = Teukolsky_pointparticle_mode(s, l, m, n, k, a, p, e, x; method=method, N=N, K=K, Nmax=Nmax, Kmax=Kmax, tol=tol, sample_tol=sample_tol, max_flux=max_flux, truncation_floor=truncation_floor, mode_abs_floor=mode_abs_floor, threaded_sampling=threaded_sampling, levin_max_depth=levin_max_depth, submission=submission, stop_requested=stop_requested)
+    mode = Teukolsky_mode.mode
     if iszero(Teukolsky_mode.amplitude)
         T_to_SN = one(Teukolsky_mode.amplitude)
     elseif s == 2
-        T_to_SN = ConversionFactors.Btrans(s, m, a, Teukolsky_mode.mode.omega, Teukolsky_mode.mode.lambda)
+        T_to_SN = ConversionFactors.Btrans(s, m, mode.a, mode.omega, mode.lambda)
     elseif s == -2
-        T_to_SN = ConversionFactors.Ctrans(s, m, a, Teukolsky_mode.mode.omega, Teukolsky_mode.mode.lambda)
+        T_to_SN = ConversionFactors.Ctrans(s, m, mode.a, mode.omega, mode.lambda)
     end
     return GSNPointParticleMode(
-        Teukolsky_mode.mode,
+        mode,
         Teukolsky_mode.amplitude / T_to_SN,
         Teukolsky_mode.energy_flux,
         Teukolsky_mode.angular_momentum_flux,

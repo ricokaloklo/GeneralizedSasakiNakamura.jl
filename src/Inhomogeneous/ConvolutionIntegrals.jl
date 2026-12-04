@@ -1,5 +1,6 @@
 module ConvolutionIntegrals
 using ..Errors: absorbable
+using ..ExtremalRadial: is_exact_extremal_spin
 using ..GeneralizedSasakiNakamura: Teukolsky_radial, IN, UP
 
 using LinearAlgebra
@@ -50,8 +51,20 @@ end
 @inline _omega_horizon(a, m) = m * a / (2 * (1 + sqrt(1 - a^2)))
 @inline _skip_infinity_mode(ω) = iszero(ω)
 @inline _skip_horizon_mode(a, m, ω) = iszero(ω - _omega_horizon(a, m))
-@inline _skip_radiative_mode(s, a, m, ω) =
-    (s == -2 && _skip_infinity_mode(ω)) || (s == 2 && _skip_horizon_mode(a, m, ω))
+
+@inline function _require_subextremal_pointparticle_spin(a)
+    is_exact_extremal_spin(a) && throw(ArgumentError("Radiative point-particle fluxes require |a| < 1."))
+    return nothing
+end
+
+# Nonradiative modes can return zero without a radial solution or a source integral.
+@inline function _skip_radiative_mode(s, a, m, ω)
+    if (s == -2 && _skip_infinity_mode(ω)) || (s == 2 && _skip_horizon_mode(a, m, ω))
+        return true
+    end
+    _require_subextremal_pointparticle_spin(a)
+    return false
+end
 
 # A high-l mode whose flux is negligible on analytic grounds, so it is not computed. With |omega| r_max < l / 2
 # the whole orbit lies inside the mode's centrifugal barrier (near zone): the amplitude at infinity carries

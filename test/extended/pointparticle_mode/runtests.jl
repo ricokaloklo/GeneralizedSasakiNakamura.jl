@@ -161,7 +161,8 @@ end
         absent_n = constructor(2, 3, 1, 2, 1, 0.5, 8.0, 0.0, 0.5)
         @test absent_n.mode.omega === nothing && iszero(absent_n.energy_flux)
     end
-    for (a, p, e, x) in ((0.5, 8.0, 0.0, 1.0), (0.9, 10.0, 0.0, 0.5), (0.0, 10.0, 0.0, 1.0))
+    for (a, p, e, x) in ((0.5, 8.0, 0.0, 1.0), (0.9, 10.0, 0.0, 0.5), (0.0, 10.0, 0.0, 1.0),
+            (1.0, 10.0, 0.0, 1.0), (-1.0, 10.0, 0.0, 1.0))
         static_inf = Teukolsky_pointparticle_mode(-2, 2, 0, 0, 0, a, p, e, x)
         @test static_inf.mode.omega == 0
         @test iszero(static_inf.amplitude)
@@ -169,6 +170,28 @@ end
         static_hor = Teukolsky_pointparticle_mode(2, 3, 0, 0, 0, a, p, e, x)
         @test static_hor.mode.omega == 0
         @test static_hor.energy_flux == 0
+    end
+    setprecision(BigFloat, 128) do
+        for a in (big"0.5", big"1.0", big"-1.0"), s in (-2, 2),
+                constructor in (Teukolsky_pointparticle_mode, GSN_pointparticle_mode)
+            static = constructor(s, 2, 0, 0, 0, a, big"10.0", big"0.0", big"1.0")
+            @test static.mode.omega isa BigFloat && iszero(static.mode.omega)
+            @test static.mode.lambda == GSN.SpinWeightedSpheroidalHarmonics.spin_weighted_spherical_eigenvalue(s, 2, 0)
+            @test static.amplitude isa Complex{BigFloat} && iszero(static.amplitude)
+            @test all(v -> v isa BigFloat && iszero(v), (static.energy_flux, static.angular_momentum_flux, static.Carter_const_flux))
+            @test static.Y_solution === nothing && static.SWSH === nothing
+        end
+    end
+end
+
+@testset "exact-extremal radiative point-particle fluxes" begin
+    unsupported = ArgumentError("Radiative point-particle fluxes require |a| < 1.")
+    for T in (Float64, BigFloat), spin in (-1, 1)
+        orbit = (T(spin), T(10), zero(T), one(T))
+        @test_throws unsupported Teukolsky_pointparticle_flux(orbit...; lmax = 3)
+        for s in (-2, 2), constructor in (Teukolsky_pointparticle_mode, GSN_pointparticle_mode)
+            @test_throws unsupported constructor(s, 2, 2, 0, 0, orbit...)
+        end
     end
 end
 

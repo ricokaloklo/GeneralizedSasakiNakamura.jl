@@ -41,3 +41,28 @@
     kept = with_pointparticle_submission(identity, orbit...)
     @test_throws ArgumentError Teukolsky_pointparticle_mode(jobs[1]..., orbit...; submission = kept)
 end
+
+@testset "nearly polar flux submission cancellation" begin
+    orbit = (0.5, 10.0, 0.0, 5e-5)
+    caps = (lmax = 3, kmax = 2)
+    with_pointparticle_submission(orbit...) do submission
+        cancel_pointparticle_submission!(submission; reason = "cancel before interpolation")
+        @test_throws MS.PublicSubmissionCancelled("cancel before interpolation") Teukolsky_pointparticle_flux(
+            orbit...; submission, caps...)
+    end
+
+    mktempdir() do dir
+        record_path = joinpath(dir, "positive_endpoint.h5")
+        with_pointparticle_submission(orbit...) do submission
+            stop_requested = () -> begin
+                if isfile(record_path)
+                    cancel_pointparticle_submission!(submission; reason = "cancel during positive endpoint")
+                end
+                return false
+            end
+            @test_throws MS.PublicSubmissionCancelled("cancel during positive endpoint") Teukolsky_pointparticle_flux(
+                orbit...; submission, caps..., stop_requested, record = true, record_path)
+            @test isfile(record_path)
+        end
+    end
+end

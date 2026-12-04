@@ -86,4 +86,37 @@ else
             @test isequal(parallel,serial)
         end
     end
+    @testset "parallel boundaries join after a horizon error" begin
+        for infinity_fails in (false, true)
+            worker = Channel{Task}(1)
+            finish_infinity = Channel{Nothing}(1)
+            horizon_throwing = Channel{Nothing}(1)
+            horizon_error = MethodError(identity, ())
+            f_inf = () -> begin
+                put!(worker, current_task())
+                take!(finish_infinity)
+                infinity_fails && error("infinity branch also failed")
+            end
+            f_hor = () -> begin
+                wait(worker)
+                put!(horizon_throwing, nothing)
+                throw(horizon_error)
+            end
+            # The caller stays on the test task's thread. Its buffered signal lets it throw
+            # before the test task checks whether it is waiting for infinity or has returned.
+            caller = @async try
+                GSN.ModeSummation._run_boundaries(f_inf, f_hor, true)
+            catch caught
+                caught
+            end
+            take!(horizon_throwing)
+            try
+                @test !istaskdone(caller)
+            finally
+                put!(finish_infinity, nothing)
+                wait(fetch(worker); throw = false)
+            end
+            @test fetch(caller) === horizon_error
+        end
+    end
 end
