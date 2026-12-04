@@ -21,6 +21,58 @@ using Test
         end
     end
 
+    @testset "Tortoise coordinates" begin
+        coordinates = GeneralizedSasakiNakamura.Coordinates
+        kerr = GeneralizedSasakiNakamura.Kerr
+        # Evaluate the original two-log expression with enough precision to
+        # resolve the cancellation at the nearest subextremal Float64 spins.
+        function reference_rstar(a, r; horizon_distance=false)
+            return setprecision(BigFloat, 512) do
+                spin, radius = BigFloat(a), BigFloat(r)
+                if abs(spin) == 1
+                    h = horizon_distance ? radius : radius - 1
+                    return 1 + h + 2 * (log(h) - inv(h)) - log(BigFloat(4))
+                end
+                kappa = sqrt(1 - spin^2)
+                rp, rm = 1 + kappa, 1 - kappa
+                h = horizon_distance ? radius : radius - rp
+                return rp + h + (2 * rp * log(h / 2) -
+                    2 * rm * log((h + rp - rm) / 2)) / (rp - rm)
+            end
+        end
+
+        for a in (0.0, 0.5, -0.9, 0.999999, prevfloat(1.0), -prevfloat(1.0), -1.0, 1.0)
+            for r in (2.5, 7.834844977572025, 100.0)
+                rs = Float64(reference_rstar(a, r))
+                @test rstar_from_r(a, r) ≈ rs atol=16eps(Float64) rtol=8eps(Float64)
+                @test r_from_rstar(a, rs) ≈ r rtol=8eps(Float64)
+            end
+            rp = kerr.r_plus(a)
+            @test rstar_from_r(a, rp) == -Inf
+            @test r_from_rstar(a, -Inf) == rp
+            @test rstar_from_r(a, Inf) == r_from_rstar(a, Inf) == Inf
+        end
+
+        for (a, h) in ((0.9, 1e-40), (0.9, nextfloat(0.0)), (prevfloat(1.0), 1e-20), (1.0, 1e-30))
+            rs = Float64(reference_rstar(a, h; horizon_distance=true))
+            @test coordinates.rstar_from_rp(a, h) ≈ rs rtol=8eps(Float64)
+            @test coordinates.horizon_distance_from_rstar(a, rs) ≈ h rtol=256eps(Float64)
+        end
+
+        setprecision(BigFloat, 192) do
+            one_b = BigFloat(1)
+            for a in (-one_b, one_b, prevfloat(one_b))
+                r = big"2.0"
+                rs = reference_rstar(a, r)
+                @test rstar_from_r(a, r) ≈ rs rtol=16eps(BigFloat)
+                @test r_from_rstar(a, BigFloat(rs)) ≈ r rtol=16eps(BigFloat)
+            end
+            @test rstar_from_r(one_b, 2) isa BigFloat
+            infinity = r_from_rstar(-one_b, Inf)
+            @test infinity isa BigFloat && infinity == Inf
+        end
+    end
+
     @testset "Default Teukolsky tolerance" begin
         # Independent complex-path and MST reference amplitudes.
         cases = (
