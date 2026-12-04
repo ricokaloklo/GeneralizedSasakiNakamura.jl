@@ -7,7 +7,7 @@ using ..AsymptoticExpansionCoefficients
 using ..InitialConditions
 using ..Solutions
 
-using DifferentialEquations
+using OrdinaryDiffEq
 using StaticArrays
 
 _DEFAULTDATATYPE = Solutions._DEFAULTDATATYPE
@@ -157,7 +157,7 @@ function GSN_linear_eqn(u, p, rho)
     _sU = exp(2im*p.beta)*sU(p.s, p.m, p.a, p.omega, p.lambda, r)
 
     #=
-    Using the convention for DifferentialEquations
+    Using the convention for OrdinaryDiffEq
     u[1] = X(rho)
     u[2] = dX/drho = X'
     therefore
@@ -185,7 +185,10 @@ end
 function solve_X_in_rho(s::Int, m::Int, a, beta, omega, lambda, r_from_rho, sign, rhospan, initial_conditions; dtype=_DEFAULTDATATYPE, odealgo=_DEFAULTSOLVER, reltol=_DEFAULTTOLERANCE, abstol=_DEFAULTTOLERANCE)
     p = (s=s, m=m, a=a, beta=beta, omega=omega, lambda=lambda, sign=sign, r_from_rho=r_from_rho)
 
-    odeprob = ODEProblem(GSN_linear_eqn, initial_conditions, rhospan, p)
+    # p (with the r(rho) closure, which holds an ODESolution) goes into the right-hand side, not into the problem:
+    # SciMLBase scans a problem's parameters for dual numbers, and on Windows that scan of this closure throws
+    # "type does not have a definite number of fields" (T-014). Same right-hand side.
+    odeprob = ODEProblem((u, _, rho) -> GSN_linear_eqn(u, p, rho), initial_conditions, rhospan)
     odesoln = solve(odeprob, odealgo; maxiters=Inf, reltol=reltol, abstol=abstol)
 
     return odesoln
@@ -194,14 +197,17 @@ end
 function solve_Phi_in_rho(s::Int, m::Int, a, beta, omega, lambda, r_from_rho, sign, rhospan, initial_conditions; dtype=_DEFAULTDATATYPE, odealgo=_DEFAULTSOLVER, reltol=_DEFAULTTOLERANCE, abstol=_DEFAULTTOLERANCE)
     p = (s=s, m=m, a=a, beta=beta, omega=omega, lambda=lambda, sign=sign, r_from_rho=r_from_rho)
 
-    odeprob = ODEProblem(GSN_Riccati_eqn, initial_conditions, rhospan, p)
+    # p (with the r(rho) closure, which holds an ODESolution) goes into the right-hand side, not into the problem:
+    # SciMLBase scans a problem's parameters for dual numbers, and on Windows that scan of this closure throws
+    # "type does not have a definite number of fields" (T-014). Same right-hand side.
+    odeprob = ODEProblem((u, _, rho) -> GSN_Riccati_eqn(u, p, rho), initial_conditions, rhospan)
     odesoln = solve(odeprob, odealgo; maxiters=Inf, reltol=reltol, abstol=abstol)
 
     return odesoln
 end
 
 function Xup_initialconditions(s::Int, m::Int, a, beta, omega, lambda, r_from_rho, rs_mp, rhoout; order::Int=-1, dtype=_DEFAULTDATATYPE)
-    outgoing_coeff_func(ord) = outgoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype)
+    outgoing_coeff_func = coefficient_sequence(outgoing_coefficient_at_inf, s, m, a, omega, lambda; data_type=dtype)
     fout(r) = fansatz(outgoing_coeff_func, omega, r; order=order)
     dfout_dr(r) = dfansatz_dr(outgoing_coeff_func, omega, r; order=order)
 
@@ -217,79 +223,8 @@ function Xup_initialconditions(s::Int, m::Int, a, beta, omega, lambda, r_from_rh
     return Xrho_out, dXdrho_out
 end
 
-function solve_Xup(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin, rhoout; initialconditions_order=-1, dtype=_DEFAULTDATATYPE, odealgo=_DEFAULTSOLVER, reltol=_DEFAULTTOLERANCE, abstol=_DEFAULTTOLERANCE)
-    # Sanity check
-    if rhoin > rhoout
-        throw(DomainError(rhoout, "rhoout ($rhoout) must be larger than rhoin ($rhoin)"))
-    end
-    if rhoout < 0
-        throw(DomainError(rhoout, "rhoout ($rhoout) must be positive"))
-    end
-
-    # Initial conditions at rho = rhoout, the outer boundary
-    Xup_rhoout, Xupprime_rhoout = Xup_initialconditions(s, m, a, beta_pos, omega, lambda, r_from_rho, rs_mp, rhoout; order=initialconditions_order, dtype=dtype)
-    u0 = SA[dtype(Xup_rhoout); dtype(Xupprime_rhoout)]
-
-    # Solve the ODE to the matching point no matter what
-    odesoln_pos = solve_X_in_rho(s, m, a, beta_pos, omega, lambda, r_from_rho, determine_sign(omega), (rhoout, 0), u0; dtype=dtype, odealgo=odealgo, reltol=reltol, abstol=abstol)
-
-    if rhoin < 0
-        v0 = SA[dtype(1); dtype(determine_sign(omega - m*omega_horizon(a))*exp(1im*beta_neg))] .* SA[dtype(1); dtype(determine_sign(omega)*exp(-1im*beta_pos))] .* odesoln_pos(0)
-        # Continue the integration
-        odesoln_neg = solve_X_in_rho(s, m, a, beta_neg, omega, lambda, r_from_rho, determine_sign(omega - m*omega_horizon(a)), (0, rhoin), v0; dtype=dtype, odealgo=odealgo, reltol=reltol, abstol=abstol)
-    else
-        # Should not be used
-        odesoln_neg = rho -> SA[NaN; NaN]
-    end
-
-    # Stitch together the two solutions
-    # NOTE This *always* return X(rho) and dX(rho)/drs
-    odesoln(rho) = rho >= 0 ? SA[dtype(1); dtype(determine_sign(omega)*exp(-1im*beta_pos))] .* odesoln_pos(rho) : SA[dtype(1); dtype(determine_sign(omega - m*omega_horizon(a))*exp(-1im*beta_neg))] .* odesoln_neg(rho)
-
-    return odesoln, odesoln_pos, odesoln_neg
-end
-
-function solve_Phiup(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin, rhoout; initialconditions_order=-1, dtype=_DEFAULTDATATYPE, odealgo=_DEFAULTSOLVER, reltol=_DEFAULTTOLERANCE, abstol=_DEFAULTTOLERANCE)
-    # Sanity check
-    if rhoin > rhoout
-        throw(DomainError(rhoout, "rhoout ($rhoout) must be larger than rhoin ($rhoin)"))
-    end
-    if rhoout < 0
-        throw(DomainError(rhoout, "rhoout ($rhoout) must be positive"))
-    end
-
-    # Initial conditions at rho = rhoout, the outer boundary
-    Xup_rhoout, Xupprime_rhoout = Xup_initialconditions(s, m, a, beta_pos, omega, lambda, r_from_rho, rs_mp, rhoout; order=initialconditions_order, dtype=dtype)
-    # Convert initial conditions for Xup for Phi
-    Phi, Phiprime = Solutions.PhiPhiprime_from_XXprime(Xup_rhoout, Xupprime_rhoout)
-    u0 = SA[dtype(Phi); dtype(Phiprime)]
-
-    # Solve the ODE to the matching point no matter what
-    odesoln_pos = solve_Phi_in_rho(s, m, a, beta_pos, omega, lambda, r_from_rho, determine_sign(omega), (rhoout, 0), u0; dtype=dtype, odealgo=odealgo, reltol=reltol, abstol=abstol)
-
-    if rhoin < 0
-        _Phi, _Phiprime = odesoln_pos(0)
-        _X, _Xprime = Solutions.XXprime_from_PhiPhiprime(_Phi, _Phiprime)
-        v0_Phi, v0_Phiprime = Solutions.PhiPhiprime_from_XXprime(
-            _X,
-            dtype(determine_sign(omega - m*omega_horizon(a))*exp(1im*beta_neg)) * dtype(determine_sign(omega)*exp(-1im*beta_pos)) * _Xprime
-        )
-        # Continue the integration
-        odesoln_neg = solve_Phi_in_rho(s, m, a, beta_neg, omega, lambda, r_from_rho, determine_sign(omega - m*omega_horizon(a)), (0, rhoin), SA[v0_Phi; v0_Phiprime]; dtype=dtype, odealgo=odealgo, reltol=reltol, abstol=abstol)
-    else
-        # Should not be used
-        odesoln_neg = rho -> SA[NaN; NaN]
-    end
-
-    # Stitch together the two solutions
-    # NOTE This *always* return Phi(rho) and dPhi(rho)/drs
-    odesoln(rho) = rho >= 0 ? SA[dtype(1); dtype(determine_sign(omega)*exp(-1im*beta_pos))] .* odesoln_pos(rho) : SA[dtype(1); dtype(determine_sign(omega - m*omega_horizon(a))*exp(-1im*beta_neg))] .* odesoln_neg(rho)
-
-    return odesoln, odesoln_pos, odesoln_neg
-end
-
 function Xin_initialconditions(s::Int, m::Int, a, beta, omega, lambda, r_from_rho, rs_mp, rhoin; order::Int=-1, dtype=_DEFAULTDATATYPE)
-    ingoing_coeff_func(ord) = ingoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype)
+    ingoing_coeff_func = coefficient_sequence(ingoing_coefficient_at_hor, s, m, a, omega, lambda; data_type=dtype)
     gin(r) = gansatz(ingoing_coeff_func, a, r; order=order)
     dgin_dr(r) = dgansatz_dr(ingoing_coeff_func, a, r; order=order)
 
@@ -306,88 +241,82 @@ function Xin_initialconditions(s::Int, m::Int, a, beta, omega, lambda, r_from_rh
     return Xrho_in, dXdrho_in
 end
 
-function solve_Xin(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin, rhoout; initialconditions_order=-1, dtype=_DEFAULTDATATYPE, odealgo=_DEFAULTSOLVER, reltol=_DEFAULTTOLERANCE, abstol=_DEFAULTTOLERANCE)
-    # Sanity check
+# The rotated-path solution of `boundary` (:up from rhoout inward, :in from rhoin outward) in the linear form
+# (riccati = false) or the Riccati form, on the ray rho >= 0 (angle beta_pos, sign of omega) and the ray rho < 0
+# (beta_neg, sign of p = omega - m Omega_H), the second leg started at rho = 0 from the first. Returns the stitched
+# solution (X or Phi, with the derivative in r*) and the two ray solutions.
+function _solve_rotated(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin, rhoout,
+        boundary::Symbol, riccati::Bool; initialconditions_order=-1, dtype=_DEFAULTDATATYPE, odealgo=_DEFAULTSOLVER,
+        reltol=_DEFAULTTOLERANCE, abstol=_DEFAULTTOLERANCE)
+    up = boundary == :up
     if rhoin > rhoout
-        throw(DomainError(rhoin, "rhoin ($rhoin) must be smaller than rhoout ($rhoout)"))
+        up ? throw(DomainError(rhoout, "rhoout ($rhoout) must be larger than rhoin ($rhoin)")) :
+            throw(DomainError(rhoin, "rhoin ($rhoin) must be smaller than rhoout ($rhoout)"))
     end
-    if rhoin > 0
-        throw(DomainError(rhoin, "rhoin ($rhoin) must be negative"))
-    end
+    up && rhoout < 0 && throw(DomainError(rhoout, "rhoout ($rhoout) must be positive"))
+    !up && rhoin > 0 && throw(DomainError(rhoin, "rhoin ($rhoin) must be negative"))
+    sign_pos = determine_sign(omega)
+    sign_neg = determine_sign(omega - m*omega_horizon(a))
+    beta1, sign1, beta2, sign2 = up ? (beta_pos, sign_pos, beta_neg, sign_neg) : (beta_neg, sign_neg, beta_pos, sign_pos)
+    leg = riccati ? solve_Phi_in_rho : solve_X_in_rho
+    kwargs = (; dtype, odealgo, reltol, abstol)
 
-    # Initial conditions at rho = rhoin, the inner boundary
-    Xin_rhoin, Xinprime_rhoin = Xin_initialconditions(s, m, a, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin; order=initialconditions_order, dtype=dtype)
-    u0 = SA[dtype(Xin_rhoin); dtype(Xinprime_rhoin)]
-
-    # Solve the ODE to the matching point no matter what
-    odesoln_neg = solve_X_in_rho(s, m, a, beta_neg, omega, lambda, r_from_rho, determine_sign(omega - m*omega_horizon(a)), (rhoin, 0), u0; dtype=dtype, odealgo=odealgo, reltol=reltol, abstol=abstol)
-
-    if rhoout > 0
-        v0 = SA[dtype(1); dtype(determine_sign(omega)*exp(1im*beta_pos))] .* SA[dtype(1); dtype(determine_sign(omega - m*omega_horizon(a))*exp(-1im*beta_neg))] .* odesoln_neg(0)
-        # Continue the integration
-        odesoln_pos = solve_X_in_rho(s, m, a, beta_pos, omega, lambda, r_from_rho, determine_sign(omega), (0, rhoout), v0; dtype=dtype, odealgo=odealgo, reltol=reltol, abstol=abstol)
+    # Initial conditions at the boundary
+    X0, Xprime0 = up ?
+        Xup_initialconditions(s, m, a, beta_pos, omega, lambda, r_from_rho, rs_mp, rhoout; order=initialconditions_order, dtype=dtype) :
+        Xin_initialconditions(s, m, a, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin; order=initialconditions_order, dtype=dtype)
+    if riccati
+        Phi, Phiprime = Solutions.PhiPhiprime_from_XXprime(X0, Xprime0)
+        u0 = SA[dtype(Phi); dtype(Phiprime)]
     else
-        # Should not be used
-        odesoln_pos = rho -> SA[NaN; NaN]
+        u0 = SA[dtype(X0); dtype(Xprime0)]
     end
 
-    # Stitch together the two solutions
-    # NOTE This *always* return X(rho) and dX(rho)/drs
-    odesoln(rho) = rho > 0 ? SA[dtype(1); dtype(determine_sign(omega)*exp(-1im*beta_pos))] .* odesoln_pos(rho) : SA[dtype(1); dtype(determine_sign(omega - m*omega_horizon(a))*exp(-1im*beta_neg))] .* odesoln_neg(rho)
+    # Solve the ODE to the matching point no matter what, then continue on the other ray if it is needed
+    first = leg(s, m, a, beta1, omega, lambda, r_from_rho, sign1, (up ? rhoout : rhoin, 0), u0; kwargs...)
+    rho_end = up ? rhoin : rhoout
+    second = if (up && rhoin < 0) || (!up && rhoout > 0)
+        if riccati
+            _X, _Xprime = Solutions.XXprime_from_PhiPhiprime(first(0)...)
+            v0_Phi, v0_Phiprime = Solutions.PhiPhiprime_from_XXprime(_X,
+                dtype(sign2*exp(1im*beta2)) * dtype(sign1*exp(-1im*beta1)) * _Xprime)
+            v0 = SA[v0_Phi; v0_Phiprime]
+        else
+            v0 = SA[dtype(1); dtype(sign2*exp(1im*beta2))] .* SA[dtype(1); dtype(sign1*exp(-1im*beta1))] .* first(0)
+        end
+        leg(s, m, a, beta2, omega, lambda, r_from_rho, sign2, (0, rho_end), v0; kwargs...)
+    else
+        rho -> SA[NaN; NaN]   # should not be used
+    end
+    odesoln_pos, odesoln_neg = up ? (first, second) : (second, first)
 
+    # Stitch together the two solutions; this always returns the derivative in r*
+    odesoln(rho) = (up ? rho >= 0 : rho > 0) ?
+        SA[dtype(1); dtype(sign_pos*exp(-1im*beta_pos))] .* odesoln_pos(rho) :
+        SA[dtype(1); dtype(sign_neg*exp(-1im*beta_neg))] .* odesoln_neg(rho)
     return odesoln, odesoln_pos, odesoln_neg
 end
 
-function solve_Phiin(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin, rhoout; initialconditions_order=-1, dtype=_DEFAULTDATATYPE, odealgo=_DEFAULTSOLVER, reltol=_DEFAULTTOLERANCE, abstol=_DEFAULTTOLERANCE)
-    # Sanity check
-    if rhoin > rhoout
-        throw(DomainError(rhoin, "rhoin ($rhoin) must be smaller than rhoout ($rhoout)"))
-    end
-    if rhoin > 0
-        throw(DomainError(rhoin, "rhoin ($rhoin) must be negative"))
-    end
-
-    # Initial conditions at rho = rhoin, the inner boundary
-    Xin_rhoin, Xinprime_rhoin = Xin_initialconditions(s, m, a, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin; order=initialconditions_order, dtype=dtype)
-    # Convert initial conditions for Xin for Phi
-    Phi, Phiprime = Solutions.PhiPhiprime_from_XXprime(Xin_rhoin, Xinprime_rhoin)
-    u0 = SA[dtype(Phi); dtype(Phiprime)]
-
-    # Solve the ODE to the matching point no matter what
-    odesoln_neg = solve_Phi_in_rho(s, m, a, beta_neg, omega, lambda, r_from_rho, determine_sign(omega - m*omega_horizon(a)), (rhoin, 0), u0; dtype=dtype, odealgo=odealgo, reltol=reltol, abstol=abstol)
-    
-    if rhoout > 0
-        _Phi, _Phiprime = odesoln_neg(0)
-        _X, _Xprime = Solutions.XXprime_from_PhiPhiprime(_Phi, _Phiprime)
-        v0_Phi, v0_Phiprime = Solutions.PhiPhiprime_from_XXprime(
-            _X,
-            dtype(determine_sign(omega)*exp(1im*beta_pos)) * dtype(determine_sign(omega - m*omega_horizon(a))*exp(-1im*beta_neg)) * _Xprime
-        )
-        # Continue the integration
-        odesoln_pos = solve_Phi_in_rho(s, m, a, beta_pos, omega, lambda, r_from_rho, determine_sign(omega), (0, rhoout), SA[v0_Phi; v0_Phiprime]; dtype=dtype, odealgo=odealgo, reltol=reltol, abstol=abstol)
-    else
-        # Should not be used
-        odesoln_pos = rho -> SA[NaN; NaN]
-    end
-
-    # Stitch together the two solutions
-    # NOTE This *always* return Phi(rho) and dPhi(rho)/drs
-    odesoln(rho) = rho > 0 ? SA[dtype(1); dtype(determine_sign(omega)*exp(-1im*beta_pos))] .* odesoln_pos(rho) : SA[dtype(1); dtype(determine_sign(omega - m*omega_horizon(a))*exp(-1im*beta_neg))] .* odesoln_neg(rho)
-
-    return odesoln, odesoln_pos, odesoln_neg
-end
+solve_Xup(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin, rhoout; kwargs...) =
+    _solve_rotated(s, m, a, beta_pos, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin, rhoout, :up, false; kwargs...)
+solve_Phiup(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin, rhoout; kwargs...) =
+    _solve_rotated(s, m, a, beta_pos, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin, rhoout, :up, true; kwargs...)
+solve_Xin(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin, rhoout; kwargs...) =
+    _solve_rotated(s, m, a, beta_pos, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin, rhoout, :in, false; kwargs...)
+solve_Phiin(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin, rhoout; kwargs...) =
+    _solve_rotated(s, m, a, beta_pos, beta_neg, omega, lambda, r_from_rho, rs_mp, rhoin, rhoout, :in, true; kwargs...)
 
 function BrefBinc_SN_from_Xin(s::Int, m::Int, a, beta, omega, lambda, Xinsoln, r_from_rho, rs_mp, rhoout; order=10, dtype=_DEFAULTDATATYPE)
     rout = r_from_rho(rhoout)
 
-    ingoing_coeff_func(ord) = ingoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype)
+    ingoing_coeff_func = coefficient_sequence(ingoing_coefficient_at_inf, s, m, a, omega, lambda; data_type=dtype)
     fin(r) = fansatz(ingoing_coeff_func, omega, r; order=order)
     dfin_dr(r) = dfansatz_dr(ingoing_coeff_func, omega, r; order=order)
     _fin = fin(rout)
     _dfin_dr = dfin_dr(rout)
     _phase_in = exp(-1im * abs(omega) * determine_sign(omega)*rhoout) * exp(-1im * omega * rs_mp)
 
-    outgoing_coeff_func(ord) = outgoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype)
+    outgoing_coeff_func = coefficient_sequence(outgoing_coefficient_at_inf, s, m, a, omega, lambda; data_type=dtype)
     fout(r) = fansatz(outgoing_coeff_func, omega, r; order=order)
     dfout_dr(r) = dfansatz_dr(outgoing_coeff_func, omega, r; order=order)
     _fout = fout(rout)
@@ -411,14 +340,14 @@ function CrefCinc_SN_from_Xup(s::Int, m::Int, a, beta, omega, lambda, Xupsoln, r
     rin = r_from_rho(rhoin)
     # rsin = rs_mp \pm rhoin * exp(1im*beta)
 
-    ingoing_coeff_func(ord) = ingoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype)
+    ingoing_coeff_func = coefficient_sequence(ingoing_coefficient_at_hor, s, m, a, omega, lambda; data_type=dtype)
     gin(r) = gansatz(ingoing_coeff_func, a, r; order=order)
     dgin_dr(r) = dgansatz_dr(ingoing_coeff_func, a, r; order=order)
     _gin = gin(rin)
     _dgin_dr = dgin_dr(rin)
     _phase_in = exp(-1im * abs(p) * determine_sign(p)*rhoin) * exp(-1im * p * rs_mp)
 
-    outgoing_coeff_func(ord) = outgoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype)
+    outgoing_coeff_func = coefficient_sequence(outgoing_coefficient_at_hor, s, m, a, omega, lambda; data_type=dtype)
     gout(r) = gansatz(outgoing_coeff_func, a, r; order=order)
     dgout_dr(r) = dgansatz_dr(outgoing_coeff_func, a, r; order=order)
     _gout = gout(rin)
@@ -450,7 +379,7 @@ function semianalytical_Xin(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda
         # _rs = rs_mp + rho * exp(1im*beta_neg)
 
         # Construct the analytical ansatz
-        ingoing_coeff_func_hor(ord) = ingoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype)
+        ingoing_coeff_func_hor = coefficient_sequence(ingoing_coefficient_at_hor, s, m, a, omega, lambda; data_type=dtype)
         gin(r) = gansatz(ingoing_coeff_func_hor, a, r; order=horizon_expansionorder)
         dgin_dr(r) = dgansatz_dr(ingoing_coeff_func_hor, a, r; order=horizon_expansionorder)
         _gin = gin(_r)
@@ -478,14 +407,14 @@ function semianalytical_Xin(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda
         # _rs = rs_mp + rho * exp(1im*beta_pos)
 
         # Construct the analytical ansatz
-        ingoing_coeff_func(ord) = ingoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype)
+        ingoing_coeff_func = coefficient_sequence(ingoing_coefficient_at_inf, s, m, a, omega, lambda; data_type=dtype)
         fin(r) = fansatz(ingoing_coeff_func, omega, r; order=infinity_expansionorder)
         dfin_dr(r) = dfansatz_dr(ingoing_coeff_func, omega, r; order=infinity_expansionorder)
         _fin = fin(_r)
         _dfin_dr = dfin_dr(_r)
         _phase_in = exp(-1im * abs(omega) * determine_sign(omega)*rho) * exp(-1im * omega * rs_mp)
 
-        outgoing_coeff_func(ord) = outgoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype)
+        outgoing_coeff_func = coefficient_sequence(outgoing_coefficient_at_inf, s, m, a, omega, lambda; data_type=dtype)
         fout(r) = fansatz(outgoing_coeff_func, omega, r; order=infinity_expansionorder)
         dfout_dr(r) = dfansatz_dr(outgoing_coeff_func, omega, r; order=infinity_expansionorder)
         _fout = fout(_r)
@@ -497,7 +426,6 @@ function semianalytical_Xin(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda
 
         return (_Xin, _dXin_drs)
     else
-        # Return the numerical solution
         return Xinsoln(rho)
     end
 end
@@ -518,14 +446,14 @@ function semianalytical_Xup(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda
         # _rs = rs_mp + rho * exp(1im*beta_neg)
 
         # Construct the analytical ansatz
-        ingoing_coeff_func(ord) = ingoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype)
+        ingoing_coeff_func = coefficient_sequence(ingoing_coefficient_at_hor, s, m, a, omega, lambda; data_type=dtype)
         gin(r) = gansatz(ingoing_coeff_func, a, r; order=horizon_expansionorder)
         dgin_dr(r) = dgansatz_dr(ingoing_coeff_func, a, r; order=horizon_expansionorder)
         _gin = gin(_r)
         _dgin_dr = dgin_dr(_r)
         _phase_in = exp(-1im * abs(p) * determine_sign(p)* rho) * exp(-1im * p * rs_mp)
 
-        outgoing_coeff_func(ord) = outgoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype)
+        outgoing_coeff_func = coefficient_sequence(outgoing_coefficient_at_hor, s, m, a, omega, lambda; data_type=dtype)
         gout(r) = gansatz(outgoing_coeff_func, a, r; order=horizon_expansionorder)
         dgout_dr(r) = dgansatz_dr(outgoing_coeff_func, a, r; order=horizon_expansionorder)
         _gout = gout(_r)
@@ -547,7 +475,7 @@ function semianalytical_Xup(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda
         end
 
         # Construct the analytical ansatz
-        outgoing_coeff_func_inf(ord) = outgoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype)
+        outgoing_coeff_func_inf = coefficient_sequence(outgoing_coefficient_at_inf, s, m, a, omega, lambda; data_type=dtype)
         fout(r) = fansatz(outgoing_coeff_func_inf, omega, r; order=infinity_expansionorder)
         dfout_dr(r) = dfansatz_dr(outgoing_coeff_func_inf, omega, r; order=infinity_expansionorder)
         _fout = fout(_r)
@@ -559,7 +487,6 @@ function semianalytical_Xup(s::Int, m::Int, a, beta_pos, beta_neg, omega, lambda
 
         return (_Xup, _dXup_drs)
     else
-        # Return the numerical solution
         return Xupsoln(rho)
     end
 end

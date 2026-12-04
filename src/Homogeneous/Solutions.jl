@@ -1,7 +1,6 @@
 module Solutions
 
-using DifferentialEquations
-using ForwardDiff
+using OrdinaryDiffEq
 using HypergeometricFunctions
 using StaticArrays
 using ..Kerr
@@ -18,6 +17,17 @@ _DEFAULTSOLVER = AutoVern9(Rosenbrock23(autodiff=false))
 _DEFAULTTOLERANCE = 1e-12
 
 # First-order non-linear ODE form of the GSN equation
+# Step budget of the ODE solves. The historical budget, 50 steps per unit r* capped at 1e5, is kept
+# unchanged for tolerances down to the default 1e-12; tighter tolerances (arbitrary-precision runs)
+# need more steps, otherwise the solve stops with MaxIters and the partial solution would be returned
+# as valid. The budget then grows like tol^(-1/8) (ninth-order method), capped at 1e7.
+function _ode_maxiters(rsin, rsout, reltol, abstol)
+    base = min(50 * floor(rsout - rsin), 1e5)
+    tol = max(min(float(reltol), float(abstol)), 1e-300)
+    tol >= 1e-12 && return base
+    return min(base * (1e-12 / tol)^(1 / 8), 1e7)
+end
+
 function GSN_Riccati_eqn(u, p, rs)
     r = r_from_rstar(p.a, rs)
     _sF = sF(p.s, p.m, p.a, p.omega, p.lambda, r)
@@ -41,7 +51,7 @@ function GSN_linear_eqn(u, p, rs)
     _sU = sU(p.s, p.m, p.a, p.omega, p.lambda, r)
 
     #=
-    Using the convention for DifferentialEquations
+    Using the convention for OrdinaryDiffEq
     u[1] = X(rs)
     u[2] = dX/drs = X'
     therefore
@@ -68,72 +78,113 @@ function Xsoln_from_Phisoln(Phisoln)
     return rs -> XXprime_from_PhiPhiprime(Phisoln(rs)[1], Phisoln(rs)[2])
 end
 
-function solve_Phiup(s::Int, m::Int, a, omega, lambda, rsin, rsout; initialconditions_order=-1, dtype=_DEFAULTDATATYPE, odealgo=_DEFAULTSOLVER, reltol=_DEFAULTTOLERANCE, abstol=_DEFAULTTOLERANCE)
-    # Sanity check
+# The legacy ODE solution of `boundary` (:in from rsin outward, :up from rsout inward) in the linear form (X, dX/drs)
+# or the Riccati form (Phi, dPhi/drs) with X = exp(i Phi).
+function _solve_legacy(s::Int, m::Int, a, omega, lambda, rsin, rsout, boundary::Symbol, riccati::Bool;
+        initialconditions_order=-1, dtype=_DEFAULTDATATYPE, odealgo=_DEFAULTSOLVER, reltol=_DEFAULTTOLERANCE,
+        abstol=_DEFAULTTOLERANCE)
     if rsin > rsout
-        throw(DomainError(rsout, "rsout ($rsout) must be larger than rsin ($rsin)"))
+        boundary == :up ? throw(DomainError(rsout, "rsout ($rsout) must be larger than rsin ($rsin)")) :
+            throw(DomainError(rsin, "rsin ($rsin) must be smaller than rsout ($rsout)"))
     end
-    maxiters = min(50 * floor(rsout - rsin), 1e5)
-    # Initial conditions at rs = rsout, the outer boundary
-    Xup_rsout, Xupprime_rsout = Xup_initialconditions(s, m, a, omega, lambda, rsout; order=initialconditions_order, dtype=dtype)
-    # Convert initial conditions for Xup for Phi
-    Phi, Phiprime = PhiPhiprime_from_XXprime(Xup_rsout, Xupprime_rsout)
-    u0 = SA[dtype(Phi); dtype(Phiprime)]
-    rsspan = (rsout, rsin) # Integrate from rsout to rsin *inward*
+    maxiters = _ode_maxiters(rsin, rsout, reltol, abstol)
+    # Initial conditions at the boundary: rs = rsout for UP, rs = rsin (close to the horizon) for IN
+    X0, Xprime0 = boundary == :up ?
+        Xup_initialconditions(s, m, a, omega, lambda, rsout; order=initialconditions_order, dtype=dtype) :
+        Xin_initialconditions(s, m, a, omega, lambda, rsin; order=initialconditions_order, dtype=dtype)
+    if riccati
+        Phi, Phiprime = PhiPhiprime_from_XXprime(X0, Xprime0)
+        u0 = SA[dtype(Phi); dtype(Phiprime)]
+    else
+        u0 = SA[dtype(X0); dtype(Xprime0)]
+    end
+    rsspan = boundary == :up ? (rsout, rsin) : (rsin, rsout)
     p = (s=s, m=m, a=a, omega=omega, lambda=lambda)
-    odeprob = ODEProblem(GSN_Riccati_eqn, u0, rsspan, p)
-    odesoln = solve(odeprob, odealgo; reltol=reltol, abstol=abstol, maxiters=maxiters)
-    return odesoln
+    odeprob = ODEProblem(riccati ? GSN_Riccati_eqn : GSN_linear_eqn, u0, rsspan, p)
+    return solve(odeprob, odealgo; reltol=reltol, abstol=abstol, maxiters=maxiters)
 end
 
-function solve_Phiin(s::Int, m::Int, a, omega, lambda, rsin, rsout; initialconditions_order=-1, dtype=_DEFAULTDATATYPE, odealgo=_DEFAULTSOLVER, reltol=_DEFAULTTOLERANCE, abstol=_DEFAULTTOLERANCE)
-    # Sanity check
-    if rsin > rsout
-        throw(DomainError(rsin, "rsin ($rsin) must be smaller than rsout ($rsout)"))
-    end
-    maxiters = min(50 * floor(rsout - rsin), 1e5) 
-    # Initial conditions at rs = rsin, the inner boundary; this should be very close to EH
-    Xin_rsin, Xinprime_rsin = Xin_initialconditions(s, m, a, omega, lambda, rsin; order=initialconditions_order, dtype=dtype)
-    # Convert initial conditions for Xin for PhiRe PhiIm
-    Phi, Phiprime = PhiPhiprime_from_XXprime(Xin_rsin, Xinprime_rsin)
-    u0 = SA[dtype(Phi); dtype(Phiprime)]
-    rsspan = (rsin, rsout) # Integrate from rsin to rsout *outward*
-    p = (s=s, m=m, a=a, omega=omega, lambda=lambda)
-    odeprob = ODEProblem(GSN_Riccati_eqn, u0, rsspan, p)
-    odesoln = solve(odeprob, odealgo; reltol=reltol, abstol=abstol, maxiters=maxiters)
-    return odesoln
+solve_Phiup(s::Int, m::Int, a, omega, lambda, rsin, rsout; kwargs...) =
+    _solve_legacy(s, m, a, omega, lambda, rsin, rsout, :up, true; kwargs...)
+solve_Phiin(s::Int, m::Int, a, omega, lambda, rsin, rsout; kwargs...) =
+    _solve_legacy(s, m, a, omega, lambda, rsin, rsout, :in, true; kwargs...)
+solve_Xup(s::Int, m::Int, a, omega, lambda, rsin, rsout; kwargs...) =
+    _solve_legacy(s, m, a, omega, lambda, rsin, rsout, :up, false; kwargs...)
+solve_Xin(s::Int, m::Int, a, omega, lambda, rsin, rsout; kwargs...) =
+    _solve_legacy(s, m, a, omega, lambda, rsin, rsout, :in, false; kwargs...)
+
+# Unit-amplitude asymptotic solutions (X, dX/drs) at a tortoise coordinate rs: at the horizon the ingoing (wave = :in,
+# exp(-i p rs)) or outgoing (:out, exp(+i p rs)) Frobenius series with p = omega - m Omega_H, at infinity the ingoing
+# (exp(-i omega rs)) or outgoing (exp(+i omega rs)) asymptotic series. These are the states the IN and UP routes start
+# from (Xin_initialconditions, Xup_initialconditions) and the bases their amplitudes refer to.
+function horizon_wave(s, m, a, omega, lambda, rs, wave::Symbol; order, dtype=_DEFAULTDATATYPE)
+    sign = wave === :in ? -1 : 1
+    coefficients = coefficient_sequence(wave === :in ? ingoing_coefficient_at_hor : outgoing_coefficient_at_hor,
+        s, m, a, omega, lambda; data_type=dtype)
+    r = r_from_rstar(a, rs)
+    p = omega - m*omega_horizon(a)
+    g = gansatz(coefficients, a, r; order=order)
+    dg = dgansatz_dr(coefficients, a, r; order=order)
+    phase = exp(sign*1im*p*rs)
+    return g*phase, (Delta(a, r)/(r^2 + a^2)*dg + sign*1im*p*g)*phase
 end
 
-function solve_Xup(s::Int, m::Int, a, omega, lambda, rsin, rsout; initialconditions_order=-1, dtype=_DEFAULTDATATYPE, odealgo=_DEFAULTSOLVER, reltol=_DEFAULTTOLERANCE, abstol=_DEFAULTTOLERANCE)
-    # Sanity check
-    if rsin > rsout
-        throw(DomainError(rsout, "rsout ($rsout) must be larger than rsin ($rsin)"))
-    end
-    maxiters = min(50 * floor(rsout - rsin), 1e5)
-    # Initial conditions at rs = rsout, the outer boundary
-    Xup_rsout, Xupprime_rsout = Xup_initialconditions(s, m, a, omega, lambda, rsout; order=initialconditions_order, dtype=dtype)
-    u0 = SA[dtype(Xup_rsout); dtype(Xupprime_rsout)]
-    rsspan = (rsout, rsin) # Integrate from rsout to rsin *inward*
-    p = (s=s, m=m, a=a, omega=omega, lambda=lambda)
-    odeprob = ODEProblem(GSN_linear_eqn, u0, rsspan, p)
-    odesoln = solve(odeprob, odealgo; reltol=reltol, abstol=abstol, maxiters=maxiters)
-    return odesoln
+function infinity_wave(s, m, a, omega, lambda, rs, wave::Symbol; order, dtype=_DEFAULTDATATYPE)
+    sign = wave === :in ? -1 : 1
+    coefficients = coefficient_sequence(wave === :in ? ingoing_coefficient_at_inf : outgoing_coefficient_at_inf,
+        s, m, a, omega, lambda; data_type=dtype)
+    r = r_from_rstar(a, rs)
+    f = fansatz(coefficients, omega, r; order=order)
+    df = dfansatz_dr(coefficients, omega, r; order=order)
+    phase = exp(sign*1im*omega*rs)
+    return f*phase, (Delta(a, r)/(r^2 + a^2)*df + sign*1im*omega*f)*phase
 end
 
-function solve_Xin(s::Int, m::Int, a, omega, lambda, rsin, rsout; initialconditions_order=-1, dtype=_DEFAULTDATATYPE, odealgo=_DEFAULTSOLVER, reltol=_DEFAULTTOLERANCE, abstol=_DEFAULTTOLERANCE)
-    # Sanity check
-    if rsin > rsout
-        throw(DomainError(rsin, "rsin ($rsin) must be smaller than rsout ($rsout)"))
+# OUT and DOWN solved directly at real omega: OUT starts at rsin with the outgoing horizon wave and is integrated
+# outward, DOWN starts at rsout with the ingoing infinity wave and is integrated inward, in the linear or the Riccati
+# form. The amplitudes are the coefficients of the far pair: for OUT (outgoing, ingoing) at infinity from
+# BrefBinc_SN_from_Xin, for DOWN (ingoing, outgoing) at the horizon from CrefCinc_SN_from_Xup; incidence is the first
+# of each pair (the definitions of the IN + UP combination). Outside [rsin, rsout] the solution is continued with the
+# asymptotic series. Returns (incidence, reflection, X(rs) -> (X, dX/drs), numerical X solution, Riccati solution or
+# nothing).
+function solve_down_out(s::Int, m::Int, a, omega, lambda, boundary::Symbol, rsin, rsout, horizon_order, infinity_order;
+        riccati::Bool, dtype=_DEFAULTDATATYPE, odealgo=_DEFAULTSOLVER, reltol=_DEFAULTTOLERANCE, abstol=_DEFAULTTOLERANCE)
+    rsin < rsout || throw(DomainError(rsin, "rsin ($rsin) must be smaller than rsout ($rsout)"))
+    boundary in (:OUT, :DOWN) || throw(ArgumentError("boundary must be :OUT or :DOWN"))
+    span = boundary === :OUT ? (rsin, rsout) : (rsout, rsin)
+    X0, dX0 = boundary === :OUT ?
+        horizon_wave(s, m, a, omega, lambda, rsin, :out; order=horizon_order, dtype=dtype) :
+        infinity_wave(s, m, a, omega, lambda, rsout, :in; order=infinity_order, dtype=dtype)
+    params = (s=s, m=m, a=a, omega=omega, lambda=lambda)
+    maxiters = _ode_maxiters(rsin, rsout, reltol, abstol)
+    Phisoln, Xsoln = if riccati
+        Phi, dPhi = PhiPhiprime_from_XXprime(X0, dX0)
+        phi = solve(ODEProblem(GSN_Riccati_eqn, SA[dtype(Phi); dtype(dPhi)], span, params), odealgo;
+            reltol=reltol, abstol=abstol, maxiters=maxiters)
+        (phi, Xsoln_from_Phisoln(phi))
+    else
+        (nothing, solve(ODEProblem(GSN_linear_eqn, SA[dtype(X0); dtype(dX0)], span, params), odealgo;
+            reltol=reltol, abstol=abstol, maxiters=maxiters))
     end
-    maxiters = min(50 * floor(rsout - rsin), 1e5)
-    # Initial conditions at rs = rsin, the inner boundary; this should be very close to EH
-    Xin_rsin, Xinprime_rsin = Xin_initialconditions(s, m, a, omega, lambda, rsin; order=initialconditions_order, dtype=dtype)
-    u0 = SA[dtype(Xin_rsin); dtype(Xinprime_rsin)]
-    rsspan = (rsin, rsout) # Integrate from rsin to rsout *outward*
-    p = (s=s, m=m, a=a, omega=omega, lambda=lambda)
-    odeprob = ODEProblem(GSN_linear_eqn, u0, rsspan, p)
-    odesoln = solve(odeprob, odealgo; reltol=reltol, abstol=abstol, maxiters=maxiters)
-    return odesoln
+    incidence, reflection = boundary === :OUT ?
+        BrefBinc_SN_from_Xin(s, m, a, omega, lambda, Xsoln, rsout; order=infinity_order, dtype=dtype) :
+        CrefCinc_SN_from_Xup(s, m, a, omega, lambda, Xsoln, rsin; order=horizon_order, dtype=dtype)
+    function solution(rs)
+        if rs < rsin
+            boundary === :OUT && return horizon_wave(s, m, a, omega, lambda, rs, :out; order=horizon_order, dtype=dtype)
+            hin = horizon_wave(s, m, a, omega, lambda, rs, :in; order=horizon_order, dtype=dtype)
+            hout = horizon_wave(s, m, a, omega, lambda, rs, :out; order=horizon_order, dtype=dtype)
+            return (incidence*hin[1] + reflection*hout[1], incidence*hin[2] + reflection*hout[2])
+        elseif rs > rsout
+            boundary === :DOWN && return infinity_wave(s, m, a, omega, lambda, rs, :in; order=infinity_order, dtype=dtype)
+            iout = infinity_wave(s, m, a, omega, lambda, rs, :out; order=infinity_order, dtype=dtype)
+            iin = infinity_wave(s, m, a, omega, lambda, rs, :in; order=infinity_order, dtype=dtype)
+            return (incidence*iout[1] + reflection*iin[1], incidence*iout[2] + reflection*iin[2])
+        end
+        value = Xsoln(rs)
+        return (value[1], value[2])
+    end
+    return incidence, reflection, solution, Xsoln, Phisoln
 end
 
 function Teukolsky_radial_function_from_Sasaki_Nakamura_function_conversion_matrix(s, m, a, omega, lambda, r)
@@ -424,9 +475,11 @@ function Teukolsky_radial_function_from_Sasaki_Nakamura_function(s::Int, m::Int,
     =#
 
     overall_conversion_matrix(r) = Teukolsky_radial_function_from_Sasaki_Nakamura_function_conversion_matrix(s, m, a, omega, lambda, r)
-    X(rs) = Xsoln(rs)[1]
-    Xprime(rs) = Xsoln(rs)[2]
-    Rsoln = (r -> overall_conversion_matrix(r) * SA[X(rstar_from_r(a, r)); Xprime(rstar_from_r(a, r))])
+    Rsoln = r -> begin
+        matrix = overall_conversion_matrix(r)
+        state = Xsoln(rstar_from_r(a, r))
+        matrix * SA[state[1]; state[2]]
+    end
     return Rsoln
 end
 
@@ -446,105 +499,34 @@ function Sasaki_Nakamura_function_from_Teukolsky_radial_function(s::Int, m::Int,
     return Xsoln
 end
 
-function d2Rdr2_from_Rsoln(s::Int, m::Int, a, omega, lambda, Rsoln, r)
-    #=
-    Using the radial Teukolsky equation we can solve for d2Rdr2 from R and dRdr using
-
-        d2Rdr2 = VT/\Delta R - (2(s+1)(r-M))/\Delta dRdr
-    =#
-    # NOTE DO NOT USE THE DOT PRODUCT IN LINEAR ALGEBRA
-    R, dRdr = Rsoln(r)
-    return (VT(s, m, a, omega, lambda, r)/Delta(a, r))*R - ((2*(s+1)*(r-1))/Delta(a,r))*dRdr
-end
-
-function scaled_Wronskian_Teukolsky(Rin_soln, Rup_soln, r, s, a)
-    # The scaled Wronskian is given by W = Delta^{s+1} * det([Rin Rup; Rin' Rup'])
-    Rin, Rin_prime = Rin_soln(r)
-    Rup, Rup_prime = Rup_soln(r)
-    return Delta(a, r)^(s+1) * (Rin*Rup_prime - Rup*Rin_prime)
-end
-
-function scaled_Wronskian_GSN(Xin_soln, Xup_soln, rs, s, m, a, omega, lambda)
-    r = r_from_rstar(a, rs)
-    Xin, dXindrs = Xin_soln(rs)
-    Xup, dXupdrs = Xup_soln(rs)
-    _eta = eta(s, m, a, omega, lambda, r)
-
-    return (Xin*dXupdrs - dXindrs*Xup)/_eta
-end
-
-function scaled_Wronskian_from_Phisolns(Phiin_soln, Phiup_soln, rs, s, m, a, omega, lambda)
-    r = r_from_rstar(a, rs)
-    Xin = exp(1im*Phiin_soln(rs)[1])
-    dXindrs = 1im*exp(1im*Phiinsoln(rs)[1])*Phiinsoln(rs)[2]
-    Xup = exp(1im*Phiup_soln(rs)[1])
-    dXupdrs = 1im*exp(1im*Phiupsoln(rs)[1])*Phiupsoln(rs)[2]
-    _eta = eta(s, m, a, omega, lambda, r)
-
-    return (Xin*dXupdrs - dXindrs*Xup)/_eta
-end
-
-function residual_from_Xsoln(s::Int, m::Int, a, omega, lambda, Xsoln)
-    # Compute the second derivative using autodiff instead of finite diff
-    X(rs) = Xsoln(rs)[1]
-    first_deriv(rs) = Xsoln(rs)[2]
-    second_deriv(rs) = ForwardDiff.derivative(first_deriv, rs)
-
-    _sF(rs) = sF(s, m, a, omega, lambda, r_from_rstar(a, rs))
-    _sU(rs) = sU(s, m, a, omega, lambda, r_from_rstar(a, rs))
-
-    return rs -> second_deriv(rs) - _sF(rs)*first_deriv(rs) - _sU(rs)*X(rs)
-end
-
-function residual_RiccatiEqn_from_Phisoln(s::Int, m::Int, a, omega, lambda, Phisoln)
-    Phi(rs) = Phisoln(rs)[1] # Does not matter actually!
-    first_deriv(rs) = Phisoln(rs)[2]
-    second_deriv(rs) = ForwardDiff.derivative(first_deriv, rs)
-
-    _sF(rs) = sF(s, m, a, omega, lambda, r_from_rstar(a, rs))
-    _sU(rs) = sU(s, m, a, omega, lambda, r_from_rstar(a, rs))
-
-    return rs -> second_deriv(rs) + 1im*_sU(rs) - _sF(rs)*first_deriv(rs) + 1im*(first_deriv(rs))^2
-end
-
-function residual_GSNEqn_from_Phisoln(s::Int, m::Int, a, omega, lambda, Phisoln)
-    # Compute the second derivative using autodiff instead of finite diff
-    X = (rs -> exp(1im*Phisoln(rs)[1]))
-    first_deriv = (rs -> 1im*exp(1im*Phisoln(rs)[1])*Phisoln(rs)[2])
-    second_deriv(rs) = ForwardDiff.derivative(first_deriv, rs)
-
-    _sF(rs) = sF(s, m, a, omega, lambda, r_from_rstar(a, rs))
-    _sU(rs) = sU(s, m, a, omega, lambda, r_from_rstar(a, rs))
-
-    return rs -> second_deriv(rs) - _sF(rs)*first_deriv(rs) - _sU(rs)*X(rs)
-end
-
 function CrefCinc_SN_from_Xup(s::Int, m::Int, a, omega, lambda, Xupsoln, rsin; order=0, dtype=_DEFAULTDATATYPE)
     p = omega - m*omega_horizon(a)
 
     rin = r_from_rstar(a, rsin)
     # Computing A1, A2, A3, A4
+    cin = coefficient_sequence(ingoing_coefficient_at_hor, s, m, a, omega, lambda; data_type=dtype)
+    cout = coefficient_sequence(outgoing_coefficient_at_hor, s, m, a, omega, lambda; data_type=dtype)
     gin(r) = gansatz(
-        ord -> ingoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype),
+        cin,
         a,
         r;
         order=order
     )
     dgin_dr(r) = dgansatz_dr(
-        ord -> ingoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype),
+        cin,
         a,
         r;
         order=order
     )
     A1 = gin(rin) * exp(-1im*p*rsin)
     gout(r) = gansatz(
-        ord -> outgoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype),
+        cout,
         a,
         r;
         order=order
     )
     dgout_dr(r) = dgansatz_dr(
-        ord -> outgoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype),
+        cout,
         a,
         r;
         order=order
@@ -566,27 +548,29 @@ end
 function BrefBinc_SN_from_Xin(s::Int, m::Int, a, omega, lambda, Xinsoln, rsout; order=3, dtype=_DEFAULTDATATYPE)
     rout = r_from_rstar(a, rsout)
     # Computing A1, A2, A3, A4
+    cin = coefficient_sequence(ingoing_coefficient_at_inf, s, m, a, omega, lambda; data_type=dtype)
+    cout = coefficient_sequence(outgoing_coefficient_at_inf, s, m, a, omega, lambda; data_type=dtype)
     fin(r) = fansatz(
-        ord -> ingoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype),
+        cin,
         omega,
         r;
         order=order
     )
     dfin_dr(r) = dfansatz_dr(
-        ord -> ingoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype),
+        cin,
         omega,
         r;
         order=order
     )
     A1 = fin(rout) * exp(-1im*omega*rsout)
     fout(r) = fansatz(
-        ord -> outgoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype),
+        cout,
         omega,
         r;
         order=order
     )
     dfout_dr(r) = dfansatz_dr(
-        ord -> outgoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype),
+        cout,
         omega,
         r;
         order=order
@@ -613,14 +597,15 @@ function semianalytical_Xin(s, m, a, omega, lambda, Xinsoln, rsin, rsout, horizo
 
         # Construct the analytical ansatz
         p = omega - m*omega_horizon(a)
+        cin = coefficient_sequence(ingoing_coefficient_at_hor, s, m, a, omega, lambda; data_type=dtype)
         gin(r) = gansatz(
-            ord -> ingoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype),
+            cin,
             a,
             r;
             order=horizon_expansionorder
         )
         dgin_dr(r) = dgansatz_dr(
-            ord -> ingoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype),
+            cin,
             a,
             r;
             order=horizon_expansionorder
@@ -639,26 +624,28 @@ function semianalytical_Xin(s, m, a, omega, lambda, Xinsoln, rsin, rsout, horizo
         Bref_SN, Binc_SN = BrefBinc_SN_from_Xin(s, m, a, omega, lambda, Xinsoln, rsout; order=infinity_expansionorder, dtype=dtype)
 
         # Construct the analytical ansatz
+        cin = coefficient_sequence(ingoing_coefficient_at_inf, s, m, a, omega, lambda; data_type=dtype)
+        cout = coefficient_sequence(outgoing_coefficient_at_inf, s, m, a, omega, lambda; data_type=dtype)
         fin(r) = fansatz(
-            ord -> ingoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype),
+            cin,
             omega,
             r;
             order=infinity_expansionorder
         )
         dfin_dr(r) = dfansatz_dr(
-            ord -> ingoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype),
+            cin,
             omega,
             r;
             order=infinity_expansionorder
         )
         fout(r) = fansatz(
-            ord -> outgoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype),
+            cout,
             omega,
             r;
             order=infinity_expansionorder
         )
         dfout_dr(r) = dfansatz_dr(
-            ord -> outgoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype),
+            cout,
             omega,
             r;
             order=infinity_expansionorder
@@ -688,26 +675,28 @@ function semianalytical_Xup(s, m, a, omega, lambda, Xupsoln, rsin, rsout, horizo
 
         # Construct the analytical ansatz
         p = omega - m*omega_horizon(a)
+        cin = coefficient_sequence(ingoing_coefficient_at_hor, s, m, a, omega, lambda; data_type=dtype)
+        cout = coefficient_sequence(outgoing_coefficient_at_hor, s, m, a, omega, lambda; data_type=dtype)
         gin(r) = gansatz(
-            ord -> ingoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype),
+            cin,
             a,
             r;
             order=horizon_expansionorder
         )
         dgin_dr(r) = dgansatz_dr(
-            ord -> ingoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype),
+            cin,
             a,
             r;
             order=horizon_expansionorder
         )
         gout(r) = gansatz(
-            ord -> outgoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype),
+            cout,
             a,
             r;
             order=horizon_expansionorder
         )
         dgout_dr(r) = dgansatz_dr(
-            ord -> outgoing_coefficient_at_hor(s, m, a, omega, lambda, ord; data_type=dtype),
+            cout,
             a,
             r;
             order=horizon_expansionorder
@@ -722,14 +711,15 @@ function semianalytical_Xup(s, m, a, omega, lambda, Xupsoln, rsin, rsout, horizo
     elseif rs > rsout
         # Extend the numerical solution to the analytical ansatz from rsout to infinity
 
+        cout = coefficient_sequence(outgoing_coefficient_at_inf, s, m, a, omega, lambda; data_type=dtype)
         fout(r) = fansatz(
-            ord -> outgoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype),
+            cout,
             omega,
             r;
             order=infinity_expansionorder
         )
         dfout_dr(r) = dfansatz_dr(
-            ord -> outgoing_coefficient_at_inf(s, m, a, omega, lambda, ord; data_type=dtype),
+            cout,
             omega,
             r;
             order=infinity_expansionorder
@@ -756,7 +746,6 @@ function check_XinXup_sanity(Xin, Xup; tolerance=1e-6)
     is satisfied within a specified tolerance
     =#
 
-    # Check if the modes are the same
     if Xin.mode != Xup.mode
         throw(ArgumentError("The modes of Xin and Xup are different"))
     end
@@ -767,7 +756,6 @@ function check_XinXup_sanity(Xin, Xup; tolerance=1e-6)
     eta_at_rplus = eta(Xin.mode.s, Xin.mode.m, Xin.mode.a, Xin.mode.omega, Xin.mode.lambda, r_plus(Xin.mode.a))
     expected_value = (p*c0)/(Xin.mode.omega*eta_at_rplus)
 
-    # Calculate the actual value
     actual_value = Xin.incidence_amplitude/Xup.incidence_amplitude
 
     if abs(actual_value - expected_value) > tolerance
@@ -787,13 +775,8 @@ function x_from_r(a, r)
     return ((1+gamma)-r)/(2*gamma)
 end
 
-function r_from_x(a, x)
-    gamma = sqrt(1 - a^2)
-    return 1 + gamma - 2*gamma*x
-end
-
-function isnegativeinteger(x)
-    isinteger(x) && x < 0
+function isnonpositiveinteger(x)
+    isinteger(x) && x <= 0
 end
 
 # Some helper functions for manipulating hypergeometric functions
@@ -804,26 +787,27 @@ end
 
 #=
 Since there is no implementation of a "regularized" Gauss hypergeometric function in
-HypergeometricFunctions.jl yet, we use the fact that when c approaches a negative
+HypergeometricFunctions.jl yet, we use the fact that when c approaches a nonpositive
 integer, 2F1(a,b;c,z)/Gamma(c) approaches the value
 
-lim c->-m 2F1(a, b; c, z)/Gamma(c) = (a)_m (b)_m / m! * z^m * 2F1(a+m, b+m; m+1; z)
+For c = 1-m with m >= 1:
+2F1(a, b; c, z)/Gamma(c) = (a)_m (b)_m / m! * z^m * 2F1(a+m, b+m; m+1; z).
 
 which is implemented below
 =#
 function _2F1_over_Gamma_c(a, b, c, z)
-    # NOTE This is true only when c is a negative integer
+    # Valid for nonpositive integer c.
     z *= (1 + 0im) # Make sure that z is a complex number
     m = abs(c) + 1
     ( pochhammer(a, m) * pochhammer(b, m) / factorial(m) ) * z^m * pFq((a+m, b+m), (m+1, ), z)
 end
 
 function _d2F1_over_Gamma_c_dz(a, b, c, z)
-    # NOTE This is true only when c is a negative integer
+    # Valid for nonpositive integer c.
     z *= (1 + 0im) # Make sure that z is a complex number
     m = abs(c) + 1
     # Here we explicitly compute the derivative because ForwardDiff.jl does not work very well with HypergeometricFunctions.jl
-    ( pochhammer(a, m) * pochhammer(b, m) / factorial(m) ) * (m*z^(m-1) * pFq((a+m, b+m), (m+1, ), z) + z^m * pFq((a+m+1, b+m+1), (m+2, ), z))
+    ( pochhammer(a, m) * pochhammer(b, m) / factorial(m) ) * (m*z^(m-1) * pFq((a+m, b+m), (m+1, ), z) + z^m * (a+m)*(b+m)/(m+1) * pFq((a+m+1, b+m+1), (m+2, ), z))
 end
 
 function solve_static_Rin(s::Int, l::Int, m::Int, a)
@@ -833,6 +817,8 @@ function solve_static_Rin(s::Int, l::Int, m::Int, a)
 
     Use instead GeneralizedSasakiNakamura.Teukolsky_radial() and set omega = 0 and boundary_condition = IN
     =#
+    # gamma = 0 at |a| = 1 makes kappa infinite: the exact-extremal static solutions are not implemented
+    abs(a) < 1 || throw(DomainError(a, "static (omega = 0) solutions require |a| < 1."))
     gamma = sqrt(1 - a^2)
     kappa = I*a*m/gamma
 
@@ -842,7 +828,7 @@ function solve_static_Rin(s::Int, l::Int, m::Int, a)
 
     Rin(r) = begin
         x = x_from_r(a, r)
-        if iszero(kappa) && isnegativeinteger(1-s)
+        if iszero(kappa) && isnonpositiveinteger(1-s)
             # Regularization
             normalization_const * x^(-s + kappa/2) * (1-x)^(kappa/2) * _2F1_over_Gamma_c(-l+kappa, 1+l+kappa, 1-s, x)
         else
@@ -852,7 +838,7 @@ function solve_static_Rin(s::Int, l::Int, m::Int, a)
 
     dRindr(r) = begin
         x = x_from_r(a, r)
-        if iszero(kappa) && isnegativeinteger(1-s)
+        if iszero(kappa) && isnonpositiveinteger(1-s)
             # Regularization
             normalization_const * (-1/(2*gamma)) * ( (1/2) * (1-x)^(-1+kappa/2) * x^(-1-s+kappa/2) * (2*s*(x-1) + kappa - 2*kappa*x) * _2F1_over_Gamma_c(-l+kappa, 1+l+kappa, 1-s, x) + x^(-s + kappa/2) * (1-x)^(kappa/2) * _d2F1_over_Gamma_c_dz(-l+kappa, 1+l+kappa, 1-s, x) )
         else
@@ -870,6 +856,8 @@ function solve_static_Rup(s::Int, l::Int, m::Int, a)
 
     Use instead GeneralizedSasakiNakamura.Teukolsky_radial() and set omega = 0 and boundary_condition = UP
     =#
+    # gamma = 0 at |a| = 1 makes kappa infinite: the exact-extremal static solutions are not implemented
+    abs(a) < 1 || throw(DomainError(a, "static (omega = 0) solutions require |a| < 1."))
     gamma = sqrt(1 - a^2)
     kappa = I*a*m/gamma
 
