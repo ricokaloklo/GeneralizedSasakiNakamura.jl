@@ -10,18 +10,24 @@ using ...ConversionFactors
 using ...Solutions: Teukolsky_radial_function_from_Sasaki_Nakamura_function_conversion_matrix
 import ..Parameters: _with
 using ..Parameters:
+    GSNParameters,
     _binary64_compatible,
     _require_binary64_input,
     gsn_parameters,
     gsn_controls
-using ..ArbitraryPrecisionRoute: arbitrary_precision_route
+import ..ArbitraryPrecisionRoute
+using ..ArbitraryPrecisionRoute: HorizonContinuation, arbitrary_precision_route
 using ..CoefficientTables: gsn_coefficients
 using ..ComplexRational:
     ComplexRationalEvaluator,
+    _compact_r,
+    _compact_x,
+    _horizon_anchor!,
     _horizon_resonance_data,
     _horizon_resonant_order,
     complex_rational_build,
     complex_rational_state_r,
+    complex_rational_states_r,
     complex_up_horizon_in_candidate,
     complex_up_initial_match_candidates,
     complex_offpole_match_plateau_candidate
@@ -38,9 +44,10 @@ import ..ManoSuzukiTakasugiInfinity:
     mano_suzuki_takasugi_physical_state,
     negative_imaginary_axis_strength_fast
 import ..RadialFunctions:
-    teukolsky_horizon_pair,
+    _teukolsky_horizon_components,
     TeukolskyTwoWave,
-    _damped_two_wave_pair,
+    TWO_WAVE_RADII,
+    _damped_two_wave_components,
     TeukolskyRadialEvaluator,
     TeukolskySolution,
     _teukolsky_converter,
@@ -51,7 +58,9 @@ import ..RadialFunctions:
     y_branch_supported,
     y_radial_function,
     route_y_solution
-using ..ComplexPathAmplitudes: _infinity_in_coefficients, _infinity_out_coefficients
+using ..RadialFunctions.NearHorizonTeukolsky:
+    TeukolskyInwardChain, teukolsky_taylor_chain_inward, teukolsky_taylor_state
+using ..ComplexPathAmplitudes: _infinity_in_coefficients, _infinity_out_coefficients, _infinity_in_component
 
 export ComplexParameters, ComplexControls
 export ComplexContour, ComplexRoutePlan, ComplexRoute
@@ -137,11 +146,35 @@ struct ComplexManoSuzukiTakasugiEvaluator{P,M}
     plan::M
 end
 
+struct InwardInfinityWave
+    primary::TeukolskyInwardChain
+    confirmation::TeukolskyInwardChain
+    error::Float64
+end
+
 struct ComplexTwoWaveEvaluator{E,W}
     inner::E
     waves::W
     amplitude_errors::Tuple{Float64,Float64}
     rstar_min::Float64
+    r_min::Float64
+    inward::Ref{Union{Nothing,Missing,InwardInfinityWave}}
+    inward_lock::ReentrantLock
+end
+
+const UP_HORIZON_PRECISION = 160
+
+struct UPHorizonContinuation
+    params::GSNParameters{BigFloat,Complex{BigFloat}}
+    primary::NTuple{2,HorizonContinuation{BigFloat,Complex{BigFloat}}}
+    confirmation::NTuple{2,HorizonContinuation{BigFloat,Complex{BigFloat}}}
+end
+
+struct ComplexUPHorizonEvaluator{E}
+    inner::E
+    r_max::Float64
+    continuation::Ref{Union{Nothing,Missing,UPHorizonContinuation}}
+    continuation_lock::ReentrantLock
 end
 
 # A complex-frequency solution: mode parameters, requested controls, state
@@ -3111,8 +3144,11 @@ Build the IN or UP GSN solution at complex `omega` (nonzero imaginary part).
 and matches at a real junction, with consensus retries and fallbacks where the
 match is ill-conditioned. For damped IN solutions with a resolved scaled
 infinity match, real-radius evaluation can use the matched infinity waves
-where outward propagation loses accuracy. `:mst` uses the complete MST
-representation and `:p_equation` the P-equation builder. Passing route-fixing controls (`xm`, `N`,
+where outward propagation loses accuracy. The incoming infinity wave can be
+continued inward when its local series loses accuracy. Damped UP solutions with
+a scaled horizon match can continue the two horizon waves separately through
+the interval where the inward march loses accuracy. `:mst` uses the complete
+MST representation and `:p_equation` the P-equation builder. Passing route-fixing controls (`xm`, `N`,
 `lambda`, `nu`, `small_frequency_expansion`, ...) disables the retries and fallbacks.
 `pole_normalization=true` sets the incidence amplitude exactly to zero (for
 use at a mode frequency).
@@ -3131,7 +3167,7 @@ function complex_route(
             all(isnothing, (lambda, nu, xm, rhom, N, small_frequency_expansion, large_frequency_expansion))
         route = Base.inferencebarrier(_post_route)(route)
     end
-    return _with_damped_two_wave(route)
+    return route.branch === :UP ? _with_up_horizon_continuation(route) : _with_damped_two_wave(route)
 end
 
 function _with_damped_two_wave(route::ComplexRoute)
@@ -3153,19 +3189,105 @@ function _with_damped_two_wave(route::ComplexRoute)
     # An outward march amplifies relative incoming/outgoing contamination by
     # exp(2 |Im omega| Delta r*). Only check after that can cost half the bits.
     rstar_min = route.metadata.match_rstar + log(inv(eps(Float64))) / (4 * abs(imag(p.omega)))
-    return _with(route; state_evaluator=ComplexTwoWaveEvaluator(route.state_evaluator, waves, errors, rstar_min))
+    inner = route.state_evaluator
+    r_min = max(waves.r_two, _compact_r(inner.params, inner.match_x))
+    inward = Ref{Union{Nothing,Missing,InwardInfinityWave}}(nothing)
+    evaluator = ComplexTwoWaveEvaluator(inner, waves, errors, rstar_min, r_min, inward, ReentrantLock())
+    return _with(route; state_evaluator=evaluator)
 end
 
-function _damped_two_wave_state(e::ComplexTwoWaveEvaluator, r, rstar, legacy)
-    r >= e.waves.r_two && rstar >= e.rstar_min || return nothing
-    waves = _damped_two_wave_pair(e.waves, Float64(r), rstar, e.amplitude_errors)
-    waves === nothing && return nothing
+function _build_inward_wave(e::ComplexTwoWaveEvaluator)
+    p = e.inner.params
+    waves = e.waves
+    # A damped incoming wave is stable when integrated inward. Compare chains
+    # from two resolved seeds to estimate the continuation error at each radius.
+    first_chain = nothing
+    first_error = 0.0
+    for r in TWO_WAVE_RADII
+        r > e.r_min || continue
+        rstar = rstar_from_r(p.a, r)
+        R, Rp, tail = _infinity_in_component(p.a, p.omega, ComplexF64(r), waves.cin,
+            waves.incidence * cis(-p.omega * rstar))
+        isfinite(R) && isfinite(Rp) && abs(R) >= floatmin(Float64) || continue
+        seed_error = tail * (1 + length(waves.cin) / r * abs(R) / abs(Rp))
+        seed_error <= 1e-13 || continue
+        chain = teukolsky_taylor_chain_inward(p.s, p.m, p.a, p.omega, p.lambda,
+            r, R, Rp, e.r_min)
+        chain === nothing && continue
+        error = seed_error + eps(Float64) * (1 + abs(p.omega * rstar) + 16 * length(chain.centers))
+        first_chain !== nothing && return InwardInfinityWave(first_chain, chain, max(first_error, error))
+        first_chain, first_error = chain, error
+    end
+    return missing
+end
+
+function _inward_wave!(e::ComplexTwoWaveEvaluator)
+    return lock(e.inward_lock) do
+        cached = e.inward[]
+        if cached === nothing  # `missing` caches an unavailable continuation.
+            cached = _build_inward_wave(e)
+            e.inward[] = cached
+        end
+        return cached
+    end
+end
+
+function _continued_incoming(e::ComplexTwoWaveEvaluator, r, outgoing, out_tail)
+    inward = _inward_wave!(e)
+    inward === missing && return nothing
+    r <= last(inward.primary.centers) || return nothing
+    incoming = SVector(teukolsky_taylor_state(inward.primary, r)...)
+    confirmation = SVector(teukolsky_taylor_state(inward.confirmation, r)...)
+    check_difference = incoming - confirmation
+    shape_budget = sqrt(eps(Float64)) .* (abs.(incoming) + abs.(outgoing))
+    all(abs.(check_difference) + inward.error .* abs.(incoming) + out_tail .<= shape_budget) || return nothing
+    return (; incoming, inward.error, check_difference)
+end
+
+function _damped_two_wave_state(e::ComplexTwoWaveEvaluator, r, rstar, legacy, legacy_radial=nothing)
+    r >= e.r_min || return nothing
+    waves = _damped_two_wave_components(e.waves, Float64(r), rstar)
+    incoming, outgoing = waves.incoming, waves.outgoing
+    phase_error = eps(Float64) * (1 + abs(e.waves.omega * rstar))
+    in_error, out_error = e.amplitude_errors .+ phase_error
+    series = (; incoming, outgoing, in_error=in_error + waves.tail_in,
+        out_error=out_error + waves.tail_out, slope_error=waves.slope_in + waves.slope_out,
+        check_difference=zero(incoming))
+
+    shape_budget = sqrt(eps(Float64)) .* (abs.(incoming) + abs.(outgoing))
+    out_tail = waves.tail_out .* abs.(outgoing) + SVector(0.0, waves.slope_out)
+    in_tail = waves.tail_in .* abs.(incoming) + SVector(0.0, waves.slope_in)
+    series_resolved = all(in_tail + out_tail .<= shape_budget)
+    if !series_resolved && all(out_tail .<= shape_budget)
+        continued = _continued_incoming(e, r, outgoing, out_tail)
+        if continued !== nothing
+            bridge = (; continued.incoming, outgoing, in_error=in_error + continued.error,
+                out_error=series.out_error, slope_error=waves.slope_out, continued.check_difference)
+            return _compare_two_wave_state(e, r, legacy, legacy_radial, bridge)
+        end
+    end
+
+    # If the continuation is unavailable, retain the established asymptotic
+    # path on the infinity side of the crossover.
+    dominance = rstar >= e.rstar_min && all(abs.(incoming) .<= 0.1 .* abs.(outgoing))
+    series_resolved || dominance || return nothing
+    return _compare_two_wave_state(e, r, legacy, legacy_radial, series)
+end
+
+function _compare_two_wave_state(e::ComplexTwoWaveEvaluator, r, legacy, legacy_radial, waves)
     radial = waves.incoming + waves.outgoing
     all(isfinite, radial) || return nothing
     r_errors = waves.in_error * abs.(waves.incoming) + waves.out_error * abs.(waves.outgoing) +
-        SVector(0.0, waves.slope_error)
+        SVector(0.0, waves.slope_error) + abs.(waves.check_difference)
     r_error = maximum(r_errors ./ abs.(radial))
     isfinite(r_error) || return nothing
+    agreement = sqrt(eps(Float64))
+    if legacy_radial !== nothing
+        # Conversion can lose digits while the original GSN state is still
+        # accurate. Compare the actual Teukolsky evaluator in its own units.
+        _state_pair_error(legacy_radial, radial) > max(agreement, 8 * r_error) || return nothing
+        return (; R=radial[1], Rp=radial[2], r_error)
+    end
     p = e.inner.params
     matrix = Teukolsky_radial_function_from_Sasaki_Nakamura_function_conversion_matrix(
         p.s, p.m, p.a, p.omega, p.lambda, Float64(r))
@@ -3173,7 +3295,6 @@ function _damped_two_wave_state(e::ComplexTwoWaveEvaluator, r, rstar, legacy)
     # Preserve a legacy state that agrees with the independently reconstructed
     # one. Require a discrepancy in both representations, well clear of the
     # estimated uncertainty from the amplitudes, tails and transformation.
-    agreement = sqrt(eps(Float64))
     _state_pair_error(matrix * legacy_state, radial) > max(agreement, 8 * r_error) || return nothing
     diagonal = matrix[1,1] * matrix[2,2]
     antidiagonal = matrix[2,1] * matrix[1,2]
@@ -3185,18 +3306,18 @@ function _damped_two_wave_state(e::ComplexTwoWaveEvaluator, r, rstar, legacy)
     gsn = incoming + outgoing
     all(isfinite, gsn) || return nothing
     x_errors = waves.in_error * abs.(incoming) + waves.out_error * abs.(outgoing) +
-        abs.(inverse[:, 2]) * waves.slope_error
+        abs.(inverse[:, 2]) * waves.slope_error + abs.(inverse * waves.check_difference)
     determinant_error = eps(Float64) * (abs(diagonal) + abs(antidiagonal)) / abs(determinant)
     conversion_error = eps(Float64) * (abs.(inverse) * (abs.(waves.incoming) + abs.(waves.outgoing)))
     x_error = determinant_error + maximum((x_errors + conversion_error) ./ abs.(gsn))
     isfinite(x_error) &&
         _state_pair_error(legacy_state, gsn) > max(agreement, 8 * x_error) || return nothing
-    return (X=gsn[1], dXdrstar=gsn[2], R=radial[1], Rp=radial[2], r_error, x_error)
+    return (X=gsn[1], dXdrstar=gsn[2], x_error=x_error)
 end
 
 function _state_at_r(e::ComplexTwoWaveEvaluator, r::Real)
     legacy = _state_at_r(e.inner, r)
-    r < e.waves.r_two && return legacy
+    r < e.r_min && return legacy
     state = _damped_two_wave_state(e, r, rstar_from_r(e.waves.a, Float64(r)), legacy)
     state === nothing && return legacy
     return (; state.X, state.dXdrstar, error=state.x_error, patches=legacy.patches)
@@ -3204,7 +3325,6 @@ end
 
 function (e::ComplexTwoWaveEvaluator)(rstar::Real)
     rs = Float64(rstar)
-    rs < e.rstar_min && return e.inner(rstar)
     r = r_from_rstar(e.waves.a, rs)
     legacy = _state_at_r(e.inner, r)
     state = _damped_two_wave_state(e, r, rs, legacy)
@@ -3213,15 +3333,134 @@ function (e::ComplexTwoWaveEvaluator)(rstar::Real)
 end
 
 function (e::ComplexTwoWaveEvaluator)(rstars::AbstractVector{<:Real})
-    X, dXdrstar, errors = e.inner(rstars)
-    for (index, rstar) in enumerate(rstars)
-        rs = Float64(rstar)
-        rs >= e.rstar_min || continue
-        r = r_from_rstar(e.waves.a, rs)
-        legacy = (; X=X[index], dXdrstar=dXdrstar[index])
-        state = _damped_two_wave_state(e, r, rs, legacy)
+    radii = r_from_rstar.(Ref(e.waves.a), Float64.(rstars))
+    states = complex_rational_states_r(e.inner, radii)
+    X = getproperty.(states, :X)
+    dXdrstar = getproperty.(states, :dXdrstar)
+    errors = getproperty.(states, :error)
+    for (index, (rstar, r)) in enumerate(zip(rstars, radii))
+        state = _damped_two_wave_state(e, r, Float64(rstar), states[index])
         state === nothing && continue
         X[index], dXdrstar[index], errors[index] = state.X, state.dXdrstar, state.x_error
+    end
+    return X, dXdrstar, errors
+end
+
+function _with_up_horizon_continuation(route::ComplexRoute)
+    p = route.params
+    inner = route.state_evaluator
+    imag(p.omega) < 0 && !iszero(real(p.omega)) && inner isa ComplexRationalEvaluator &&
+        get(route.metadata, :amplitude_match_policy, nothing) === :scaled_horizon_endpoint &&
+        get(route.metadata, :amplitude_backend, nothing) === :complex_rational || return route
+    amplitudes = inner.amplitudes[]
+    amplitudes !== nothing && all(isfinite, amplitudes) || return route
+    # Limit the continuation to the side where an inward walk can amplify
+    # contamination by at least the reciprocal square root of roundoff.
+    rstar = route.metadata.match_rstar - log(inv(eps(Float64))) / (4 * abs(imag(p.omega)))
+    r_max = r_from_rstar(p.a, rstar)
+    r_max > p.rplus || return route
+    continuation = Ref{Union{Nothing,Missing,UPHorizonContinuation}}(nothing)
+    evaluator = ComplexUPHorizonEvaluator(inner, r_max, continuation, ReentrantLock())
+    return _with(route; state_evaluator=evaluator)
+end
+
+function _build_up_horizon_continuation(e::ComplexUPHorizonEvaluator)
+    p = e.inner.params
+    return setprecision(BigFloat, UP_HORIZON_PRECISION) do
+        C = Complex{BigFloat}
+        wide = gsn_parameters(p.s, p.l, p.m, BigFloat(p.a), C(p.omega); lambda=C(p.lambda))
+        target = ArbitraryPrecisionRoute.x_from_r(wide, BigFloat(e.r_max))
+        primary = ArbitraryPrecisionRoute._horizon_continuations(wide, target, 144, 1 // 2)
+        primary === nothing && return missing
+        confirmation = ArbitraryPrecisionRoute._horizon_continuations(wide, target, 160, 15 // 32)
+        confirmation === nothing && return missing
+        return UPHorizonContinuation(wide, primary, confirmation)
+    end
+end
+
+function _up_horizon_continuation!(e::ComplexUPHorizonEvaluator)
+    return lock(e.continuation_lock) do
+        if e.continuation[] === nothing
+            e.continuation[] = try
+                _build_up_horizon_continuation(e)
+            catch error
+                absorbable(error) || rethrow()
+                missing
+            end
+        end
+        return e.continuation[]
+    end
+end
+
+function _up_horizon_reconstruction(e::ComplexUPHorizonEvaluator, r, legacy; teukolsky=false, check_anchor=false)
+    r <= e.r_max || return nothing
+    anchor = _horizon_anchor!(e.inner)
+    anchored = anchor !== nothing && _compact_x(e.inner.params, r) <= anchor.x
+    anchored && !check_anchor && return nothing
+    bridge = _up_horizon_continuation!(e)
+    bridge === missing && return nothing
+    return setprecision(BigFloat, UP_HORIZON_PRECISION) do
+        _compare_up_horizon_state(bridge, e.inner.amplitudes[], r, legacy, teukolsky, anchored)
+    end
+end
+
+function _compare_up_horizon_state(bridge::UPHorizonContinuation, amplitudes, r, legacy, teukolsky, anchored)
+    p = bridge.params
+    radius = BigFloat(r)
+    x = ArbitraryPrecisionRoute.x_from_r(p, radius)
+    slope = ArbitraryPrecisionRoute.dx_drstar(p, x, radius)
+    incoming, outgoing = map(wave -> wave(x), bridge.primary)
+    in_check, out_check = map(wave -> wave(x), bridge.confirmation)
+    any(isnothing, (incoming, outgoing, in_check, out_check)) && return nothing
+    convert_state(values) = SVector(values[1], slope * values[2])
+    waves = map(convert_state, (incoming, outgoing, in_check, out_check))
+    if teukolsky
+        matrix = Teukolsky_radial_function_from_Sasaki_Nakamura_function_conversion_matrix(
+            p.s, p.m, p.a, p.omega, p.lambda, radius)
+        waves = map(wave -> matrix * wave, waves)
+    end
+    inn, out, check_in, check_out = waves
+    A, B, dA, dB = amplitudes
+    parts = abs.(A * inn) + abs.(B * out)
+    combined = A * inn + B * out
+    all(isfinite, combined) || return nothing
+    roundoff = eps(Float64)
+    shape_error = abs.(A * (inn - check_in)) + abs.(B * (out - check_out)) + roundoff .* parts
+    agreement = sqrt(roundoff)
+    all(shape_error .<= agreement .* abs.(combined)) || return nothing
+    errors = shape_error + dA .* abs.(inn) + dB .* abs.(out)
+    error = Float64(maximum(errors ./ abs.(combined)))
+    # Inside the anchor, the converted legacy value already uses exactly the
+    # same matched amplitudes. Their uncertainty is shared by both results.
+    comparison_error = anchored ? Float64(maximum(shape_error ./ abs.(combined))) : error
+    result = ComplexF64.(combined)
+    isfinite(error) && all(isfinite, result) &&
+        _state_pair_error(legacy, result) > max(agreement, 8 * comparison_error) || return nothing
+    return (; result, error)
+end
+
+function _state_at_r(e::ComplexUPHorizonEvaluator, r::Real)
+    legacy = _state_at_r(e.inner, r)
+    state = _up_horizon_reconstruction(e, r, (legacy.X, legacy.dXdrstar))
+    state === nothing && return legacy
+    return (X=state.result[1], dXdrstar=state.result[2], error=state.error, patches=legacy.patches)
+end
+
+function (e::ComplexUPHorizonEvaluator)(rstar::Real)
+    state = _state_at_r(e, r_from_rstar(e.inner.params.a, Float64(rstar)))
+    return state.X, state.dXdrstar, state.error
+end
+
+function (e::ComplexUPHorizonEvaluator)(rstars::AbstractVector{<:Real})
+    radii = r_from_rstar.(Ref(e.inner.params.a), Float64.(rstars))
+    states = complex_rational_states_r(e.inner, radii)
+    X = getproperty.(states, :X)
+    dXdrstar = getproperty.(states, :dXdrstar)
+    errors = getproperty.(states, :error)
+    for (i, r) in enumerate(radii)
+        state = _up_horizon_reconstruction(e, r, (X[i], dXdrstar[i]))
+        state === nothing && continue
+        X[i], dXdrstar[i], errors[i] = state.result[1], state.result[2], state.error
     end
     return X, dXdrstar, errors
 end
@@ -3243,18 +3482,8 @@ end
 @inline function _teukolsky_state(evaluator::ComplexTeukolskyPair, r::Real)
     route = evaluator.route
     source = route.state_evaluator
-    if source isa ComplexTwoWaveEvaluator
-        state = _state_at_r(source.inner, r)
-        if evaluator.use_two_wave && r >= source.waves.r_two
-            rstar = rstar_from_r(route.params.a, Float64(r))
-            reconstructed = _damped_two_wave_state(source, r, rstar, state)
-            reconstructed === nothing || return (
-                R=evaluator.inv_scale * reconstructed.R,
-                Rp=evaluator.inv_scale * reconstructed.Rp, error=reconstructed.r_error)
-        end
-    else
-        state = _state_at_r(source, r)
-    end
+    inner = source isa Union{ComplexTwoWaveEvaluator,ComplexUPHorizonEvaluator} ? source.inner : source
+    state = _state_at_r(inner, r)
     p = route.params
     x = (Float64(r) - p.rplus) / (Float64(r) - p.rminus)
     dxdrstar = dx_drstar(p, x)
@@ -3262,6 +3491,13 @@ end
         r, "ISEM complex Teukolsky evaluation requires a finite exterior radius."))
     dXdx = state.dXdrstar / dxdrstar
     R, Rp = evaluator.converter(r, state.X, dXdx)
+    if source isa ComplexTwoWaveEvaluator && evaluator.use_two_wave && r >= source.r_min
+        rstar = rstar_from_r(p.a, Float64(r))
+        reconstructed = _damped_two_wave_state(source, r, rstar, state, (R, Rp))
+        reconstructed === nothing || return (
+            R=evaluator.inv_scale * reconstructed.R,
+            Rp=evaluator.inv_scale * reconstructed.Rp, error=reconstructed.r_error)
+    end
     # Near the horizon the conversion can cancel strongly (for s = -2 the
     # ingoing R ~ Delta^2 comes from terms of size one), multiplying the state's
     # error; there the horizon series with the route's Teukolsky amplitudes is
@@ -3272,26 +3508,40 @@ end
         (abs(value_part[1]) + abs(derivative_part[1])) / abs(R),
         (abs(value_part[2]) + abs(derivative_part[2])) / abs(Rp))
     conversion_error = state.error * cancellation + eps(Float64) * cancellation
-    if Float64(r) - p.rplus < 2 * p.kappa && conversion_error > eps(Float64)
-        series = _teukolsky_horizon_state(evaluator, r)
-        series !== nothing && series.error < conversion_error && return series
-    end
-    return (
+    legacy = (
         R=evaluator.inv_scale * R, Rp=evaluator.inv_scale * Rp,
         error=isfinite(conversion_error) ? conversion_error : Inf,
     )
+    used_horizon_series = false
+    if Float64(r) - p.rplus < 2 * p.kappa && conversion_error > eps(Float64)
+        series = _teukolsky_horizon_state(evaluator, r)
+        if series !== nothing && series.error < conversion_error
+            legacy = series
+            used_horizon_series = true
+        end
+    end
+    if source isa ComplexUPHorizonEvaluator && evaluator.use_two_wave && r <= source.r_max
+        comparison = (legacy.R / evaluator.inv_scale, legacy.Rp / evaluator.inv_scale)
+        reconstructed = _up_horizon_reconstruction(source, r, comparison;
+            teukolsky=true, check_anchor=!used_horizon_series && legacy.error > sqrt(eps(Float64)))
+        reconstructed === nothing || return (
+            R=evaluator.inv_scale * reconstructed.result[1],
+            Rp=evaluator.inv_scale * reconstructed.result[2], error=reconstructed.error)
+    end
+    return legacy
 end
 
 function _teukolsky_horizon_state(evaluator::ComplexTeukolskyPair, r::Real)
     route = evaluator.route
     p = route.params
-    Rin, dRin, Rout, dRout, tail = teukolsky_horizon_pair(
+    incoming, outgoing = _teukolsky_horizon_components(
         p.s, p.m, p.a, p.omega, p.lambda, r)
-    isfinite(tail) || return nothing
     if route.branch == :IN
+        tail = max(incoming.tail, outgoing.tail)
+        isfinite(tail) || return nothing
         A = route.teukolsky_transmission
-        R = evaluator.inv_scale * A * Rin
-        Rp = evaluator.inv_scale * A * dRin
+        R = evaluator.inv_scale * A * incoming.R
+        Rp = evaluator.inv_scale * A * incoming.Rp
         return (R=R, Rp=Rp, error=tail)
     end
     # The horizon coefficients of the solution the state evaluator represents
@@ -3301,6 +3551,7 @@ function _teukolsky_horizon_state(evaluator::ComplexTeukolskyPair, r::Real)
     B = route.teukolsky_incidence
     incidence_error, reflection_error = amplitude_errors(route)
     evaluator_state = route.state_evaluator
+    evaluator_state isa ComplexUPHorizonEvaluator && (evaluator_state = evaluator_state.inner)
     if evaluator_state isa ComplexRationalEvaluator &&
             evaluator_state.amplitudes[] !== nothing &&
             !iszero(route.reflection) && !iszero(route.incidence)
@@ -3310,14 +3561,22 @@ function _teukolsky_horizon_state(evaluator::ComplexTeukolskyPair, r::Real)
         reflection_error = da / abs(a)
         incidence_error = db / abs(b)
     end
-    R = evaluator.inv_scale * (A * Rin + B * Rout)
-    Rp = evaluator.inv_scale * (A * dRin + B * dRout)
-    error = max(
-        (abs(A * Rin) * reflection_error + abs(B * Rout) * incidence_error) /
-            abs(R / evaluator.inv_scale),
-        (abs(A * dRin) * reflection_error + abs(B * dRout) * incidence_error) /
-            abs(Rp / evaluator.inv_scale)) + tail
-    return (R=R, Rp=Rp, error=isfinite(error) ? error : Inf)
+    inn = A * SVector(incoming.R, incoming.Rp)
+    out = B * SVector(outgoing.R, outgoing.Rp)
+    state = inn + out
+    # A finite tail can still be larger than the series sum. Test truncation
+    # and cancellation of both components in the actual value and derivative.
+    roundoff = eps(Float64)
+    in_shape = SVector(incoming.tail + roundoff * incoming.cancellation,
+        incoming.slope_tail + roundoff * incoming.slope_cancellation)
+    out_shape = SVector(outgoing.tail + roundoff * outgoing.cancellation,
+        outgoing.slope_tail + roundoff * outgoing.slope_cancellation)
+    shape_error = abs.(inn) .* in_shape + abs.(out) .* out_shape
+    all(shape_error .<= sqrt(roundoff) .* abs.(state)) || return nothing
+    errors = shape_error + reflection_error .* abs.(inn) + incidence_error .* abs.(out)
+    error = maximum(errors ./ abs.(state))
+    return (R=evaluator.inv_scale * state[1], Rp=evaluator.inv_scale * state[2],
+        error=isfinite(error) ? error : Inf)
 end
 
 function (evaluator::ComplexTeukolskyPair)(r::Real)

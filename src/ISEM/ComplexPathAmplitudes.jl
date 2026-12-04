@@ -243,12 +243,8 @@ function _infinity_solutions(s, a, w, r, cin, cout, wave_in, wave_out)
 end
 
 function _infinity_components(s, a, w, r, cin, cout, wave_in, wave_out)
+    Rin, dRin, e_in = _infinity_in_component(a, w, r, cin, wave_in)
     delta = r^2 - 2r + a^2
-    h, hu, e_in = _asymptotic_sum(cin, 1 / r)
-    g = h / r
-    gp = -hu / r^3 - h / r^2
-    Rin = wave_in * g
-    dRin = wave_in * (gp - im * w * (r^2 + a^2) / delta * g)
     h, hu, e_out = _asymptotic_sum(cout, 1 / (w * r))
     p = -2s - 1
     g = r^p * h
@@ -256,6 +252,14 @@ function _infinity_components(s, a, w, r, cin, cout, wave_in, wave_out)
     Rout = wave_out * g
     dRout = wave_out * (gp + im * w * (r^2 + a^2) / delta * g)
     return Rin, dRin, Rout, dRout, e_in, e_out
+end
+
+function _infinity_in_component(a, w, r, cin, wave)
+    delta = r^2 - 2r + a^2
+    h, hu, tail = _asymptotic_sum(cin, 1 / r)
+    g = h / r
+    gp = -hu / r^3 - h / r^2
+    return wave * g, wave * (gp - im * w * (r^2 + a^2) / delta * g), tail
 end
 
 # One Taylor step of Delta^2 R'' + 2(s + 1)(r - 1) Delta R' + P0 R = 0 from c to c + h, with

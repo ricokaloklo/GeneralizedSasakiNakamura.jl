@@ -97,6 +97,11 @@ struct HorizonExpansion{R,C}
     x_seed::R
 end
 
+struct HorizonContinuation{R,C}
+    expansion::HorizonExpansion{R,C}
+    patches::Vector{SeriesPatch{R,C}}
+end
+
 # Representations of the two infinity branches (:up outgoing, :down ingoing).
 abstract type InfinityBranch end
 
@@ -702,12 +707,13 @@ end
 
 # Horizon Frobenius series and its seed point: the largest x <= HORIZON_SEED_XMAX at which the last
 # terms are below the tolerance and the cancellation of the sum is below `cancellation_limit`.
-function _horizon_expansion(coefficients::CoefficientSet, branch::Symbol, order::Int, tolerance, cancellation_limit)
+function _horizon_expansion(coefficients::CoefficientSet, branch::Symbol, order::Int, tolerance, cancellation_limit;
+        xmax=HORIZON_SEED_XMAX)
     p = coefficients.params
     R = _real_type(p)
     local_solution = zero_local_solution(coefficients, branch, order)
     coeffs = local_solution.coefficients
-    x = R(HORIZON_SEED_XMAX)
+    x = R(xmax)
     for _ in 1:400
         value, _ = poly_pair(coeffs, x)
         _tail_small(coeffs, x, value, tolerance) && _series_cancellation(coeffs, x, value) <= cancellation_limit && break
@@ -892,6 +898,36 @@ function _patch_state(patches::Vector{<:SeriesPatch}, x)
         end
     end
     return nothing
+end
+
+# Continue the two unit horizon waves separately using the exact GSN coefficients.
+function _horizon_continuations(p::GSNParameters{R,C}, target, order, xmax) where {R,C}
+    tolerance = 128 * eps(R)
+    controls = gsn_controls(p; N=order, small_frequency_expansion=false, large_frequency_expansion=false)
+    coefficients = gsn_coefficients(p; controls)
+    work = _Workspace(C, coefficients, order)
+    function wave(which)
+        expansion = _horizon_expansion(coefficients, which, 2order, tolerance, R(1e8); xmax)
+        seed = expansion.x_seed
+        value, _ = poly_pair(expansion.coeffs, seed)
+        _tail_small(expansion.coeffs, seed, value, tolerance) &&
+            _seed_cancellation(expansion) <= R(1e8) || return nothing
+        X, dX = _horizon_state(expansion, seed)
+        all(isfinite, (X, dX)) || return nothing
+        patches = seed < target ? _continue(work, coefficients, seed, X, dX, target, order, tolerance)[1] :
+            SeriesPatch{R,C}[]
+        return HorizonContinuation(expansion, patches)
+    end
+    incoming = wave(:in)
+    incoming === nothing && return nothing
+    outgoing = wave(:out)
+    outgoing === nothing && return nothing
+    return incoming, outgoing
+end
+
+function (wave::HorizonContinuation)(x)
+    x <= wave.expansion.x_seed && return _horizon_state(wave.expansion, x)
+    return _patch_state(wave.patches, x)
 end
 
 function _chain_range(patches::Vector{<:SeriesPatch})

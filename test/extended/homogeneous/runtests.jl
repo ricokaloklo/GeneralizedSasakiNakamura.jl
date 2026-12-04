@@ -187,6 +187,8 @@ end
                 err = relerr(R(point.r) / R.transmission_amplitude, point.R)
                 if c.branch == "IN" && c.id in TWO_WAVE_CELLS && point.r >= 4
                     @test err <= two_wave_tolerance(c.id)
+                elseif c.branch == "IN" && c.id in (32, 62, 108, 138, 178) && point.r == 3
+                    @test err <= two_wave_tolerance(c.id)
                 elseif c.branch == "IN" && c.id in (12, 22, 52, 92) && point.r == 3
                     # The horizon series already resolves these inner points.
                     @test err <= 1e-8
@@ -247,6 +249,92 @@ end
             @test relerr(batch_dx[index], dX) < 1e-10
         end
     end
+end
+
+@testset "Inward continuation across the complex IN crossover" begin
+    c = only(c for c in CLOUD_CELLS if c.id == 32 && c.branch == "IN")
+    radial = Teukolsky_radial(c.s, c.l, c.m, c.a, c.omega, IN; method="ISEM")
+    # Horizon Frobenius and Taylor continuation agree at 512 and 640 bits.
+    # The points span the approach to the crossover and the overlap with the
+    # direct infinity series. The matched reflection limits the outer accuracy.
+    references = (
+        (3.12, -1.9690401090660955e-6 - 3.1176511823307655e-6im, 8.05381701886353e-5 - 1.8330216228945054e-5im, 4e-6),
+        (2.7, 0.00034997130461960875 - 0.0006348145863551442im, -0.00828865583618524 + 0.00681490440450035im, 1e-8),
+        (3.0, -1.3209308528760184e-5 - 8.512173340068626e-6im, 0.00012425713481355505 + 0.00014704781882836753im, 1e-6),
+        (3.4, 0.00011357786815695862 + 1.853371270161088e-5im, 0.001260045896482723 + 0.0007002478915568857im, 4e-6),
+        (4.0, -0.06652812504697667 + 0.044593316113665106im, -0.8444411003656438 + 0.20527716021007705im, 4e-6),
+    )
+    x_state = radial.GSN_solution.GSN_solution
+    rstars = [rstar_from_r(c.a, ref[1]) for ref in references]
+    batch_x, batch_dx, _ = x_state(rstars)
+    for (i, (r, R_ref, Rp_ref, tolerance)) in enumerate(references)
+        R, Rp, _, _ = radial.Teukolsky_solution(r)
+        @test relerr(R, R_ref) < tolerance
+        @test relerr(Rp, Rp_ref) < tolerance
+        X_ref, dX_ref = setprecision(BigFloat, 128) do
+            matrix = GSN.Solutions.Teukolsky_radial_function_from_Sasaki_Nakamura_function_conversion_matrix(
+                c.s, c.m, BigFloat(c.a), Complex{BigFloat}(c.omega), Complex{BigFloat}(c.lambda), BigFloat(r))
+            transmission = CF.Btrans(c.s, c.m, BigFloat(c.a), Complex{BigFloat}(c.omega), Complex{BigFloat}(c.lambda))
+            matrix \ (transmission .* [R_ref, Rp_ref])
+        end
+        X, dX, _ = x_state(rstars[i])
+        @test relerr(X, X_ref) < 4e-6
+        @test relerr(dX, dX_ref) < 4e-6
+        @test relerr(batch_x[i], X) < 1e-10
+        @test relerr(batch_dx[i], dX) < 1e-10
+    end
+end
+
+@testset "Horizon continuation for strongly damped UP modes" begin
+    a, omega = 0.99, 2.0 - 5.0im
+    radial = Teukolsky_radial(-2, 2, 2, a, omega, UP; method="ISEM")
+    # Matched reference amplitudes with separate horizon Frobenius and Taylor
+    # states, checked at 768 and 896 bits and against the stored outer values.
+    references = (
+        (1.625, 1.8766291337613285e-8 + 7.165300622005944e-10im,
+            2.7092912049576176e-7 - 2.4283878171432665e-7im),
+        (1.3553736876935694, 1.958059825550837 + 0.41849088907544646im,
+            -222.99098045723358 - 120.95317417159656im),
+        (1.3553763984436553, 1.957455441185944 + 0.41816310095237014im,
+            -222.9257213202968 - 120.88994617949201im),
+        (1.3856804927708946, 0.0470825666398969 - 0.04838577117528024im,
+            -6.354960921135759 + 3.524904529203957im),
+        (1.75, 3.3261161549707006e-7 + 2.6538446541947103e-6im,
+            -1.9276077408980067e-5 + 0.00010654933719802642im),
+    )
+    x_state = radial.GSN_solution.GSN_solution
+    rstars = [rstar_from_r(a, ref[1]) for ref in references]
+    batch_x, batch_dx, _ = x_state(rstars)
+    for (i, (r, R_ref, Rp_ref)) in enumerate(references)
+        R, Rp, _, _ = radial.Teukolsky_solution(r)
+        @test relerr(R, R_ref) < 5e-8
+        @test relerr(Rp, Rp_ref) < 5e-8
+        X_ref, dX_ref = setprecision(BigFloat, 128) do
+            a_wide, omega_wide = BigFloat(a), Complex{BigFloat}(omega)
+            lambda = Complex{BigFloat}(radial.mode.lambda)
+            matrix = GSN.Solutions.Teukolsky_radial_function_from_Sasaki_Nakamura_function_conversion_matrix(
+                -2, 2, a_wide, omega_wide, lambda, BigFloat(r))
+            transmission = CF.Ctrans(-2, 2, a_wide, omega_wide, lambda)
+            matrix \ (transmission .* [R_ref, Rp_ref])
+        end
+        X, dX, _ = x_state(rstars[i])
+        @test relerr(X, X_ref) < 5e-8
+        @test relerr(dX, dX_ref) < 5e-8
+        @test relerr(batch_x[i], X) < 1e-9
+        @test relerr(batch_dx[i], dX) < 1e-9
+    end
+
+    spike_radius = 1.3856804927708946
+    @test D.ComplexFrequency._teukolsky_horizon_state(radial.Teukolsky_solution.pair_value, spike_radius) === nothing
+    ref = only(row for row in GRID_REFERENCES if row.id == 32 && row.branch == "UP")
+    @test relerr(radial(5.0), ref.R5) < 1e-11
+    @test relerr(radial(10.0), ref.R10) < 1e-11
+
+    # Positive spin weight formerly selected an unconverged series at the same radius.
+    plus = Teukolsky_radial(2, 3, 0, a, omega, UP; method="ISEM")
+    R, Rp, _, _ = plus.Teukolsky_solution(spike_radius)
+    @test relerr(R, -5.895769452361513e10 + 2.0800316304956238e10im) < 1e-4
+    @test relerr(Rp, 8.177821057530055e12 + 7.331743351867299e10im) < 1e-4
 end
 
 # ---------------------------------------------------------------------------------------------------

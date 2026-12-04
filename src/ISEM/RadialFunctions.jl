@@ -38,10 +38,16 @@ export RstarYSolution, y_at_rstar
 # cancellation sum |terms| / |sum| of the R_in and R_out series); the series
 # converges for |z| < 2 kappa (the next singular point is r_-).
 function teukolsky_horizon_pair(s, m, a, omega, lambda, r::Real)
+    incoming, outgoing = _teukolsky_horizon_components(s, m, a, omega, lambda, r)
+    return (incoming.R, incoming.Rp, outgoing.R, outgoing.Rp,
+        max(incoming.tail, outgoing.tail), incoming.cancellation, outgoing.cancellation)
+end
+
+function _teukolsky_horizon_components(s, m, a, omega, lambda, r::Real)
     h = _horizon_frobenius(s, m, a, omega, lambda)
     p2, p1, p0 = h.p2, h.p1, h.p0
     z = Float64(r) - h.rplus
-    function series(rho)
+    function series(rho, scale)
         T(j, n) = p2[j + 1] * (n + rho) * (n + rho - 1) + p1[j + 1] * (n + rho) +
             p0[j + 1]
         coefficients = ComplexF64[1.0]
@@ -52,6 +58,8 @@ function teukolsky_horizon_pair(s, m, a, omega, lambda, r::Real)
         n = 0
         tail = Inf
         magnitude = 1.0
+        slope_term = derivative
+        slope_magnitude = abs(derivative)
         while n < 400
             n += 1
             acc = 0.0im
@@ -64,19 +72,21 @@ function teukolsky_horizon_pair(s, m, a, omega, lambda, r::Real)
             term = c * zn
             value += term
             magnitude += abs(term)
-            derivative += (n + rho) * term / z
+            slope_term = (n + rho) * term / z
+            derivative += slope_term
+            slope_magnitude += abs(slope_term)
             tail = abs(term) / max(abs(value), floatmin(Float64))
             n >= 4 && tail <= eps(Float64) && break
         end
         power = exp(rho * log(z))
-        return power * value, power * derivative, tail,
-            magnitude / max(abs(value), floatmin(Float64))
+        value_scale = max(abs(value), floatmin(Float64))
+        slope_scale = max(abs(derivative), floatmin(Float64))
+        return (R=(power * value) * scale, Rp=(power * derivative) * scale, tail=tail,
+            slope_tail=abs(slope_term) / slope_scale, cancellation=magnitude / value_scale,
+            slope_cancellation=slope_magnitude / slope_scale)
     end
-    Rin, dRin, tin, cin = series(h.rho_in)
-    Rout, dRout, tout, cout = series(h.rho_out)
     # Delta^{-s} e^{-i k r*} = norm_in z^{rho_in} (1 + O(z)), e^{i k r*} likewise.
-    return (Rin * h.norm_in, dRin * h.norm_in, Rout * h.norm_out, dRout * h.norm_out,
-        max(tin, tout), cin, cout)
+    return series(h.rho_in, h.norm_in), series(h.rho_out, h.norm_out)
 end
 
 # Frobenius data of teukolsky_horizon_pair: p2, p1, p0 as coefficients in z (ascending), the exponents and the
@@ -334,23 +344,15 @@ function _two_wave_pair(t::TeukolskyTwoWave, r)
     return t.incidence * Rin + t.reflection * Rout, t.incidence * dRin + t.reflection * dRout, err
 end
 
-# Keep each wave and its uncertainty separate. A perturbation of the phase,
-# amplitude or series value multiplies both entries. Differentiating the
-# series tail adds a term proportional to its power of r to the derivative.
-function _damped_two_wave_pair(t::TeukolskyTwoWave, r, rstar, amplitude_errors)
+function _damped_two_wave_components(t::TeukolskyTwoWave, r, rstar)
     w = t.omega
     Rin, dRin, Rout, dRout, tail_in, tail_out = _infinity_components(
         t.s, t.a, w, ComplexF64(r), t.cin, t.cout,
         t.incidence * cis(-w * rstar), t.reflection * cis(w * rstar))
-    # Use the asymptotic reconstruction on the infinity side of the crossover.
-    abs(Rin) <= 0.1 * abs(Rout) && abs(dRin) <= 0.1 * abs(dRout) || return nothing
-    roundoff = eps(Float64) * (1 + abs(w * rstar))
-    in_error = amplitude_errors[1] + tail_in + roundoff
-    out_error = amplitude_errors[2] + tail_out + roundoff
-    slope_error = (length(t.cin) * tail_in * abs(Rin) +
-        (length(t.cout) + abs(2 * t.s + 1)) * tail_out * abs(Rout)) / r
     return (; incoming=SVector(Rin, dRin), outgoing=SVector(Rout, dRout),
-        in_error, out_error, slope_error)
+        tail_in, tail_out,
+        slope_in=length(t.cin) * tail_in * abs(Rin) / r,
+        slope_out=(length(t.cout) + abs(2 * t.s + 1)) * tail_out * abs(Rout) / r)
 end
 
 # Use the infinity series where it applies (UP, real omega; IN at large r, real omega); otherwise
