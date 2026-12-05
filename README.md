@@ -419,7 +419,6 @@ TeukolskyPointParticleFlux(
     truncation_floor = (infinity = 1.0e-16, horizon = 1.0e-16),
     cost = 1613.3050479888916 seconds,
 )
-              ✗ FillArrays → FillArraysPDMatsExt
 ```
 
 This high-eccentricity generic run averaged about `2.13 ms` per computed mode.
