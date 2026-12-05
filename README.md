@@ -404,24 +404,24 @@ TeukolskyPointParticleFlux(
     orbital_parameters(a = 0.9, p = 6.0, e = 0.7, x = 0.5),
     orbit_type = generic,
     infinity_energy_flux = 0.001146913157271485,
-    infinity_angular_momentum_flux = 0.006380280244064921,
-    infinity_carter_constant_flux = 0.04146329727076585,
-    horizon_energy_flux = -9.20041236356196e-6,
-    horizon_angular_momentum_flux = -0.00036272257031459405,
-    horizon_carter_constant_flux = 0.000965381840762313,
-    total_modes = 757101,
+    infinity_angular_momentum_flux = 0.006380280244064919,
+    infinity_carter_constant_flux = 0.04146329727076586,
+    horizon_energy_flux = -9.20041236356178e-6,
+    horizon_angular_momentum_flux = -0.0003627225703145689,
+    horizon_carter_constant_flux = 0.0009653818407622006,
+    total_modes = 1513474,
     n_reached = (infinity = 145, horizon = 84),
     lmax_hit = false, kmax_hit = false, nmax_hit = false,
     convolution_integral = (strategy = "ISEM adaptive trapezoidal for all computed n; tail ISEM adaptive Levin enabled but not triggered", tail_levin_nmin = 50, tail_levin_local_n = 16, tail_levin_max_depth = 8),
     caps = (lmax = 30 (auto), kmax = 30 (auto), nmax = 203 (auto), raises = 0),
-    n_tail = (infinity = 7.97282805906913e-11, horizon = 0.0),
+    n_tail = (infinity = 7.972828061473968e-11, horizon = 0.0),
     tolerance = 1.0e-8,
     truncation_floor = (infinity = 1.0e-16, horizon = 1.0e-16),
     cost = 1613.3050479888916 seconds,
 )
 ```
 
-This high-eccentricity generic run averaged about `2.13 ms` per computed mode.
+This high-eccentricity generic run averaged about `1.07 ms` per computed mode.
 
 </details>
 
